@@ -91,7 +91,7 @@ export function Nav() {
         </button>
 
         <Link
-          href="/#network"
+          href="/app"
           style={{
             border: `1px solid ${color.border}`,
             color: color.textPrimary,
@@ -105,7 +105,7 @@ export function Nav() {
             gap: "8px",
           }}
         >
-          Network
+          Launch App
           <span aria-hidden>→</span>
         </Link>
       </div>

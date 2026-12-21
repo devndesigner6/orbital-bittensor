@@ -16,7 +16,7 @@ export function Footer() {
       </div>
       <nav aria-label="Project resources" className="space-y-1 text-sm">
         <a className="block underline" href="https://github.com/devndesigner6/orbital-bittensor">GitHub</a>
-        <a className="block underline" href="https://orbital-bittensor-api.onrender.com/v1/ladder">Ladder API</a>
+        <a className="block underline" href="/app/subnet#ladder">Liquidity ladder</a>
         <a className="block underline" href="https://www.paradigm.xyz/2025/06/orbital">Orbital research</a>
       </nav>
     </footer>

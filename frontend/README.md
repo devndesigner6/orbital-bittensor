@@ -4,7 +4,7 @@ The web app for **Orbital**, an N-asset stableswap built as a **Uniswap v4 hook*
 
 **Subnet dashboard:** `/app/subnet` · Bittensor Testnet NetUID 744.
 
-Contracts live in [`../src`](../src). The pools the app talks to are registered in [`lib/crosschain.ts`](lib/crosschain.ts), generated from `orbitalHook/deployments.json`.
+Contracts live in [`../orbitalHook/src`](../orbitalHook/src). The pools the app talks to are registered in [`lib/crosschain.ts`](lib/crosschain.ts), generated from `orbitalHook/deployments.json`.
 
 ## What's in the app
 
@@ -58,7 +58,7 @@ All optional. The subnet membership view uses the public Bittensor Testnet RPC.
 
 ## Deploy on Vercel
 
-1. Import the repo into Vercel and set **Root Directory** to `orbitalHook/frontend`.
+1. Import the repo into Vercel and set **Root Directory** to `frontend`.
 2. The Next.js preset is detected (and pinned in `vercel.json`).
 3. Add any of the environment variables above.
 4. Deploy.

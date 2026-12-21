@@ -17,7 +17,7 @@ from protocol import BAND_COUNT, PPM
 from replay_builder import build_replay, write_replay
 from scoring import ladder_net_value
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[1] / "orbitalHook"
 REALWORLD = ROOT / "script" / "realworld"
 UNIFORM_LADDER = (PPM // BAND_COUNT + 1,) * (PPM % BAND_COUNT) + (
     PPM // BAND_COUNT,

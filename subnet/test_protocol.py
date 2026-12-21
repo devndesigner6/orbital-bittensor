@@ -190,7 +190,7 @@ class ProtocolTest(unittest.TestCase):
             store.close()
 
     def test_deployment_indices_match_sorted_addresses(self):
-        registry = Path(__file__).resolve().parents[1] / "deployments.json"
+        registry = Path(__file__).resolve().parents[1] / "orbitalHook" / "deployments.json"
         for chain_id in (421614, 46630, 11155111, 84532):
             deployment = load_deployment(registry, chain_id)
             self.assertEqual(len(deployment["assets"]), 4)

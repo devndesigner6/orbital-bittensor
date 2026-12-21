@@ -80,27 +80,14 @@ export function Masthead() {
             size="clamp(30px, 4.2vw, 56px)"
             lineHeight="1.1"
             segments={[
-              { t: "One pool", v: "on" },
-              { t: " for ", v: "off" },
-              { t: "any number", v: "on" },
-              { t: " of ", v: "off" },
-              { t: "stablecoins", v: "on" },
+              { t: "Orbital", v: "on" },
+              { t: " is a ", v: "off" },
+              { t: "Bittensor subnet", v: "on" },
+              { t: " for stablecoin liquidity", v: "off" },
               { t: ".", v: "green" },
               " ",
-              { t: "Concentrated liquidity", v: "off" },
-              { t: " that stays ", v: "on" },
-              { t: "pegged,", v: "on" },
-              { t: " and ", v: "off" },
-              { t: "isolates", v: "on" },
-              { t: " a single asset when it ", v: "off" },
-              { t: "breaks peg", v: "on" },
-              { t: ".", v: "green" },
-              " ",
-              { t: "Derived from the ", v: "off" },
-              { t: "Paradigm Orbital paper", v: "u" },
-              { t: ", built as a ", v: "off" },
-              { t: "Uniswap v4 hook", v: "on" },
-              { t: ". On Bittensor, miners compete to improve liquidity allocation and stablecoin risk forecasts", v: "on" },
+              { t: "Miners compete to allocate capital across 31 depeg bands and forecast stablecoin risk", v: "on" },
+              { t: ". The app lets you swap stablecoins and manage positions in Orbital pools", v: "off" },
               { t: ".", v: "green" },
             ]}
           />
@@ -109,7 +96,7 @@ export function Masthead() {
           {/* CTA row */}
           <div className="col-span-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[auto_auto] gap-5 mt-12 w-fit">
             <a
-              href="/app/subnet"
+              href="/app"
               className="inline-grid grid-flow-col auto-cols-max items-center gap-3 px-6 py-3 transition-colors hover:opacity-90"
               style={{
                 backgroundColor: color.textPrimary,
@@ -120,13 +107,11 @@ export function Masthead() {
                 letterSpacing: typography.p1.letterSpacing,
               }}
             >
-              Explore the subnet
+              Launch App
               <span aria-hidden>→</span>
             </a>
             <a
-              href="https://www.paradigm.xyz/2025/06/orbital"
-              target="_blank"
-              rel="noopener noreferrer"
+              href="/app/subnet"
               className="inline-grid grid-flow-col auto-cols-max items-center gap-3 px-6 py-3 border transition-colors hover:bg-white/4"
               style={{
                 borderColor: color.border,
@@ -136,8 +121,8 @@ export function Masthead() {
                 letterSpacing: typography.p1.letterSpacing,
               }}
             >
-              Read the paper
-              <span aria-hidden>↗</span>
+              Explore the subnet
+              <span aria-hidden>→</span>
             </a>
 
           </div>
