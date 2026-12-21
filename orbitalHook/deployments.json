@@ -1,0 +1,145 @@
+{
+  "_comment": "Live Orbital deployments, redeployed 2026-10-12 for the Crypto World's Fair hackathon: one pool per prize-track EVM chain. Asset INDEX ORDER DIFFERS PER CHAIN (the hook sorts by address; addresses are unrelated across chains) - resolve by symbol, never index, and decode event asset indices via that chain's order. Realistic decimal mix (USDC/USDT 6dp, DAI/FRAX 18dp). CONCENTRATED LIQUIDITY: a tick's reserves below its band's floor (xMin) are virtual and never deposited; `reserves(i)` is the engine's virtual reserve, tokens held are `reserves(i) - virtualReserve()`. Seeded with script/lib/TierLadder.sol in REAL capital: ~$5M TVL per pool over seven concentrated bands plus a full-range backstop. CROSS-CHAIN: Arbitrum Sepolia, Base Sepolia and Ethereum Sepolia each carry an ERC-7683 OrbitalIntentSettler over real Hyperlane, peered pairwise (6 directed routes). Robinhood Chain TESTNET (46630) has no Hyperlane deployment - the registry lists only Robinhood MAINNET (chain 4663) - so it stays same-chain only.",
+  "421614": {
+    "name": "Arbitrum Sepolia",
+    "short": "Arbitrum",
+    "rpc": "https://sepolia-rollup.arbitrum.io/rpc",
+    "explorer": "https://sepolia.arbiscan.io",
+    "poolManager": "0xFB3e0C6F74eB1a21CC1Da29aeC80D2Dfe6C9a317",
+    "v4Router": "0xcD8D7e10A7aA794C389d56A07d85d63E28780220",
+    "quoter": "0xF0DB224d356dFF5cFF51D3d7295391bB2c9265FE",
+    "intentSettler": "0x8353622b6d7101E91850E25d69b51C92BB5d9bc9",
+    "hyperlaneMailbox": "0x598facE78a4302f11E3de0bee1894Da0b2Cb71F8",
+    "orbitalHook": "0x3F09f9eCf71Cf78f346Eb2683D4a295D00e82A88",
+    "deployBlock": 318516459,
+    "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+    "assets": {
+      "FRAX": {
+        "address": "0x15aabbc1c571147f05b5f9d37690ca6843dee044",
+        "index": 0,
+        "decimals": 18
+      },
+      "USDC": {
+        "address": "0x36b5bc5998f1aae8754697e60314b8c5b6d435ff",
+        "index": 1,
+        "decimals": 6
+      },
+      "USDT": {
+        "address": "0x47936d9fa0bf4eee6f44ff6308cfe59a3f80913d",
+        "index": 2,
+        "decimals": 6
+      },
+      "DAI": {
+        "address": "0xc4fdb067adff5bc0d10886598ddc00fb432f9794",
+        "index": 3,
+        "decimals": 18
+      }
+    }
+  },
+  "46630": {
+    "name": "Robinhood Chain Testnet",
+    "short": "Robinhood",
+    "rpc": "https://rpc.testnet.chain.robinhood.com",
+    "explorer": "https://explorer.testnet.chain.robinhood.com",
+    "poolManager": "0x8366a39CC670B4001A1121B8F6A443A643e40951",
+    "v4Router": "0x5911Ef6ABd9Cb84BFc78d78383d964c1e7ef12f2",
+    "quoter": "0x8Dc178eFB8111BB0973Dd9d722ebeFF267c98F94",
+    "orbitalHook": "0xe2cE434ABB1F2a939fA017f69CD5f7c19c36Aa88",
+    "deployBlock": 133795692,
+    "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+    "assets": {
+      "USDT": {
+        "address": "0x0a29619e8580d90b14200a734faad4677e9d1645",
+        "index": 0,
+        "decimals": 6
+      },
+      "USDC": {
+        "address": "0x2f7a2dc7d74645a31cabb5466219ccab70913377",
+        "index": 1,
+        "decimals": 6
+      },
+      "DAI": {
+        "address": "0x45dc287a307eccf7426cb2377ee2865457592fae",
+        "index": 2,
+        "decimals": 18
+      },
+      "FRAX": {
+        "address": "0xc79a946a0a8661cde0cc02a34d387c5b4ccab0e4",
+        "index": 3,
+        "decimals": 18
+      }
+    }
+  },
+  "11155111": {
+    "short": "Ethereum",
+    "name": "Ethereum Sepolia",
+    "rpc": "https://ethereum-sepolia-rpc.publicnode.com",
+    "explorer": "https://sepolia.etherscan.io",
+    "poolManager": "0xE03A1074c86CFeDd5C142C4F04F1a1536e203543",
+    "v4Router": "0xf13D190e9117920c703d79B5F33732e10049b115",
+    "quoter": "0x58D48990408b4ba45dE08679de3921EbD6fA71b7",
+    "intentSettler": "0x15DbC4a72cb641f8189bcF9Fe74E3abBFB106187",
+    "hyperlaneMailbox": "0xfFAEF09B3cd11D9b20d1a19bECca54EEC2884766",
+    "orbitalHook": "0xd92022CB51f49D61261321836A7a7b2e1A332a88",
+    "deployBlock": 11901133,
+    "assets": {
+      "FRAX": {
+        "address": "0x51fb24e0e855e8709a017f3acc69ec6aa42cf8d6",
+        "index": 0,
+        "decimals": 18
+      },
+      "USDT": {
+        "address": "0x7cd4e073fd118f2f1197c1c1aa450dd410ebdeef",
+        "index": 1,
+        "decimals": 6
+      },
+      "USDC": {
+        "address": "0xd289f244ac5fb4e372bea5f92f07fa6960ca4307",
+        "index": 2,
+        "decimals": 6
+      },
+      "DAI": {
+        "address": "0xf2dc831ee8e1400ce58f8c27427025cb91ec64cd",
+        "index": 3,
+        "decimals": 18
+      }
+    },
+    "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+  },
+  "84532": {
+    "short": "Base",
+    "name": "Base Sepolia",
+    "rpc": "https://base-sepolia-rpc.publicnode.com",
+    "explorer": "https://sepolia.basescan.org",
+    "poolManager": "0x05E73354cFDd6745C338b50BcFDfA3Aa6fA03408",
+    "v4Router": "0x71cD4Ea054F9Cb3D3BF6251A00673303411A7DD9",
+    "quoter": "0xE584726a93f37177219F72b4BA76DE7fFA851664",
+    "intentSettler": "0x7ceF8F04369Cd9f57C2CFfa13991B30968DB058E",
+    "hyperlaneMailbox": "0x6966b0E55883d49BFB24539356a2f8A673E02039",
+    "orbitalHook": "0xa1685261278e44C12921a0f213daDfBF9Beb6A88",
+    "deployBlock": 48033167,
+    "assets": {
+      "USDC": {
+        "address": "0x2822852629b4ed8420da072cb40318cf1318537f",
+        "index": 0,
+        "decimals": 6
+      },
+      "USDT": {
+        "address": "0x8119fc1a13e2a69735de1c9a38d6ffa0c94e986d",
+        "index": 1,
+        "decimals": 6
+      },
+      "DAI": {
+        "address": "0x92d06018f07cea34f09a2aa2c8bcc47a6ade59b4",
+        "index": 2,
+        "decimals": 18
+      },
+      "FRAX": {
+        "address": "0xe6de3e3be032e391786754c824c5800ca010c54f",
+        "index": 3,
+        "decimals": 18
+      }
+    },
+    "permit2": "0x000000000022D473030F116dDEE9F6B43aC78BA3"
+  }
+}

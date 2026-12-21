@@ -1,0 +1,141 @@
+"""Read validator evidence and serve testnet x402 forecasts."""
+
+from contextlib import closing
+from fractions import Fraction
+import json
+import os
+from pathlib import Path
+import sqlite3
+import time
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+
+from bittensor_payments import TestnetPayments, PaymentError, encode
+from outcomes import FORECAST_SECONDS
+from strategy import FORECAST_BPS
+
+PAID_PATH = "/v1/forecast"
+
+
+def _connect(path):
+    return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+
+
+def latest_ladder(db, before=None):
+    if before is None:
+        before = 1 << 62
+    row = db.execute(
+        "SELECT epoch, result_json, weight_block_hash FROM market_epochs "
+        "WHERE epoch < ? AND weight_block_hash IS NOT NULL ORDER BY epoch DESC LIMIT 1",
+        (before,),
+    ).fetchone()
+    if not row:
+        return None
+    epoch, result, weight_block_hash = row
+    evidence = json.loads(result)
+    candidates = {hotkey: item for hotkey, item in evidence["miners"].items()
+                  if item["reward"] > 0 and item.get("band_ppm") and "ladder_skill_num" in item}
+    if not candidates:
+        return None
+    key, best = max(candidates.items(), key=lambda item: (
+        Fraction(item[1]["ladder_skill_num"], item[1]["ladder_skill_den"]), item[0]
+    ))
+    return {"epoch": epoch, "netuid": evidence.get("netuid"), "miner_hotkey": key, "band_ppm": best["band_ppm"],
+            "weight_block_hash": weight_block_hash,
+            "market_start_hash": evidence["start_hash"], "market_end_hash": evidence["end_hash"],
+            "scores": {hotkey: item["reward"] for hotkey, item in candidates.items()}}
+
+
+def current_forecast(path, now):
+    with closing(_connect(path)) as db:
+        snapshots = db.execute(
+            "SELECT s.epoch, s.timestamp, m.start_hash FROM forecast_starts s "
+            "JOIN market_epochs m ON m.epoch = s.epoch "
+            "WHERE s.timestamp > ? AND s.timestamp <= ? ORDER BY s.epoch DESC",
+            (now - FORECAST_SECONDS, now),
+        )
+        for epoch, timestamp, block_hash in snapshots:
+            prior = latest_ladder(db, before=epoch)
+            if prior is None:
+                return None
+            weighted = dict.fromkeys(FORECAST_BPS, Fraction(0))
+            total = Fraction(0)
+            miners = 0
+            for hotkey, raw in db.execute("SELECT miner, submission FROM reveals WHERE epoch = ?", (epoch,)):
+                weight = Fraction(str(prior["scores"].get(hotkey, 0)))
+                if weight <= 0:
+                    continue
+                forecasts = [f for f in json.loads(raw)["forecasts"] if f["asset"] == "USDCUSDT0"]
+                probabilities = {f["threshold_bps"]: f["probability_ppm"] for f in forecasts}
+                if set(probabilities) != set(FORECAST_BPS):
+                    continue
+                for threshold, probability in probabilities.items():
+                    weighted[threshold] += weight * probability
+                total += weight
+                miners += 1
+            if total:
+                return {"epoch": epoch, "market": "USDC/USDT0", "observed_from": timestamp,
+                        "resolves_at": timestamp + FORECAST_SECONDS, "source_start_hash": block_hash,
+                        "scoring_epoch": prior["epoch"], "weight_block_hash": prior["weight_block_hash"],
+                        "miner_count": miners, "thresholds": [
+                            {"threshold_bps": threshold, "probability_ppm": round(probability / total)}
+                            for threshold, probability in weighted.items()
+                        ]}
+    return None
+
+
+def create_app():
+    path = Path(os.getenv("ORBITAL_STATE_PATH", ".state/validator.sqlite3"))
+    recipient = os.getenv("ORBITAL_X402_RECIPIENT")
+    public_url = os.getenv("ORBITAL_PUBLIC_API_URL") or os.getenv("RENDER_EXTERNAL_URL")
+    payments = None
+    if recipient:
+        payments = TestnetPayments(
+            Path(os.getenv("ORBITAL_X402_STATE_PATH", str(path.with_suffix(".payments.sqlite3")))),
+            recipient,
+            os.getenv("ORBITAL_BT_EVM_RPC", "https://test.chain.opentensor.ai"),
+        )
+    app = FastAPI(title="Orbital", redirect_slashes=False, docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.get("/v1/ladder")
+    def ladder():
+        try:
+            with closing(_connect(path)) as db:
+                result = latest_ladder(db)
+        except sqlite3.OperationalError:
+            result = None
+        if result is None:
+            raise HTTPException(503, "No settled ladder available", headers={"Cache-Control": "no-store"})
+        result.pop("scores")
+        return result
+
+    @app.get(PAID_PATH)
+    def forecast(request: Request):
+        headers = {"Cache-Control": "private, no-store"}
+        if payments is None:
+            raise HTTPException(503, "Forecast payments are unavailable", headers=headers)
+        now = int(time.time())
+        signature = request.headers.get("PAYMENT-SIGNATURE")
+        try:
+            if signature:
+                body, receipt = payments.redeem(signature, now)
+                headers["PAYMENT-RESPONSE"] = encode(receipt)
+                return JSONResponse(body, headers=headers)
+            body = current_forecast(path, now)
+            if body is None:
+                raise HTTPException(503, "No active forecast with settled miner scores", headers=headers)
+            resource_url = public_url.rstrip("/") + PAID_PATH if public_url else str(request.url.replace(query=""))
+            required = payments.quote(resource_url, body, now)
+        except PaymentError as exc:
+            return JSONResponse({"detail": str(exc)}, status_code=exc.status, headers=headers)
+        except (sqlite3.OperationalError, OSError, RuntimeError):
+            raise HTTPException(503, "Market data or payment verification unavailable", headers=headers) from None
+        headers["PAYMENT-REQUIRED"] = encode(required)
+        return JSONResponse({"detail": required["error"]}, status_code=402, headers=headers)
+
+    return app

@@ -1,0 +1,24 @@
+# Foundry build artifacts
+cache/
+out/
+.forge-snapshots/
+
+# Broadcast logs — local-anvil/testnet only at v1, no retention needed.
+# Remove this rule + the parent UHI/.gitignore rule when retaining mainnet logs.
+broadcast/
+
+# Env / secrets
+.env
+.env.local
+
+# OS / editor cruft
+.DS_Store
+.idea/
+*.swp
+
+# Node (in case any tooling lands here later)
+node_modules/
+# Throwaway keys the real-world fork run generates
+script/realworld/.keys
+script/realworld/.evaluation-*/
+script/realworld/.evaluation-foundry.tar.gz
