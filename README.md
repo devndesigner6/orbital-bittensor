@@ -2,6 +2,10 @@
 
 Orbital is a Bittensor Testnet subnet for stablecoin liquidity. Miners propose allocations across 31 depeg bands and forecast USDC/USDT0 risk. Validators replay the allocations against finalized trades, score forecasts against outcomes, and submit weights on testnet.
 
+[Live network](https://orbitapool.xyz/) · [Subnet source](orbitalHook/subnet) · [Frontend](orbitalHook/frontend) · [Replay engine](orbitalHook/src)
+
+**Team:** Hemanth Peddada (lead) and C Sai Prathyun Gupta.
+
 | Testnet evidence | Reference |
 | --- | --- |
 | Subnet | NetUID 744 |
@@ -18,7 +22,7 @@ npm ci
 npm run dev
 ```
 
-The subnet dashboard reads participants directly from Bittensor Testnet. Set `ORBITAL_SUBNET_API_URL` to connect the public results API. A settled ladder requires a scored epoch and a weight submission. Forecasts resolve over seven days.
+Open the homepage to see live participants and the latest allocation without a wallet. Set `ORBITAL_SUBNET_API_URL` to connect the public results API when running locally. A settled ladder requires a scored epoch and a weight submission. Forecasts resolve over seven days.
 
 ## Miner, validator and API
 

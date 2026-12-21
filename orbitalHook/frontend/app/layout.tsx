@@ -23,10 +23,8 @@ const apparat = localFont({
 });
 
 const SITE_NAME = "Orbital";
-const SITE_URL = "https://orbital-bittensor.vercel.app";
+const SITE_URL = "https://orbitapool.xyz";
 const TITLE = "Orbital | Bittensor liquidity subnet";
-// ~154x is the Orbital paper's capital-efficiency figure at N=5; keep it in step
-// with the README.
 const DESCRIPTION =
   "Orbital is a Bittensor Testnet subnet where miners compete to allocate stablecoin liquidity across 31 depeg bands and forecast risk. Validators verify submissions against finalized market data and the Orbital hook.";
 
