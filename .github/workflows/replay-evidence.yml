@@ -1,0 +1,44 @@
+name: Orbital replay evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      comparison:
+        description: Run the full four-ladder comparison
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ORBITAL_MARKET_RPC: https://arb1.arbitrum.io/rpc
+      ORBITAL_FORK_RPC: https://arbitrum-one-public.nodies.app
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Compile the replay scripts
+        run: forge build script/DeployReal.s.sol script/RealWorldReplay.s.sol
+      - name: Replay one finalized Arbitrum trade
+        if: ${{ !inputs.comparison }}
+        run: >
+          python3 subnet/fork_evaluation.py --market-rpc "$ORBITAL_MARKET_RPC"
+          --fork-rpc "$ORBITAL_FORK_RPC" > replay-evidence.json
+      - name: Compare the four ladders on finalized inputs and seeded stress
+        if: ${{ inputs.comparison }}
+        run: >
+          python3 subnet/replay_report.py --market-rpc "$ORBITAL_MARKET_RPC"
+          --fork-rpc "$ORBITAL_FORK_RPC" --out replay-evidence.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: orbital-replay-evidence
+          path: replay-evidence.json
+          if-no-files-found: error
