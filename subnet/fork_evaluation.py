@@ -129,6 +129,7 @@ class ForkEvaluator:
             port = reserve.getsockname()[1]
         url = f"http://127.0.0.1:{port}"
         args = ["anvil", "--silent", "--host", "127.0.0.1", "--port", str(port),
+                "--compute-units-per-second", "75", "--fork-retry-backoff", "2000",
                 "--fork-url", self.fork_rpc, "--fork-block-number", str(snapshot["start_block"])]
         with tempfile.TemporaryDirectory(prefix=".evaluation-", dir=REALWORLD) as temp:
             directory = Path(temp)
