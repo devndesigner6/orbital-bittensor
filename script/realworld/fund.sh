@@ -9,7 +9,8 @@
 #   DAI    Arbitrum's L2 DAI gateway (a DAI ward) mints
 #
 #   RPC=<fork rpc> script/realworld/fund.sh <dollars> <address>...
-set -euo pipefail
+set -eEuo pipefail
+trap 'printf "Fork funding failed at %s:%s (exit %s)\n" "${BASH_SOURCE[0]##*/}" "$LINENO" "$?" >&2' ERR
 source "$(dirname "$0")/fork.sh"
 
 DOLLARS=${1:?usage: fund.sh <dollars> <address>...}; shift
