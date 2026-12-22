@@ -21,7 +21,7 @@ from protocol import Forecast, Submission
 from strategy import choose_submission
 
 
-def create_miner_app(wallet, netuid, market_rpc, state_path):
+def create_miner_app(wallet, netuid, market_rpc, state_path, strategy="baseline"):
     if type(netuid) is not int or netuid <= 0:
         raise ValueError("a registered testnet netuid is required")
     me = wallet.hotkey.ss58_address
@@ -96,7 +96,7 @@ def create_miner_app(wallet, netuid, market_rpc, state_path):
                 finalized = await asyncio.to_thread(rpc, market_rpc, "eth_getBlockByNumber", ["finalized", False])
                 end = int(finalized["number"], 16)
                 swaps = await asyncio.to_thread(collect_history, market_rpc, end)
-                proposal = choose_submission(epoch, me, swaps, 6, 6, "USDCUSDT0")
+                proposal = choose_submission(epoch, me, swaps, 6, 6, "USDCUSDT0", mode=strategy)
                 salt = os.urandom(32)
                 state.save(epoch, proposal, salt, end, finalized["hash"])
             except (OSError, ValueError, RuntimeError) as market_error:
@@ -129,4 +129,5 @@ def create_miner_app(wallet, netuid, market_rpc, state_path):
 def testnet_app():
     wallet = bt.Wallet(name=os.environ["BT_WALLET"], hotkey=os.environ["BT_WALLET_HOTKEY"])
     return create_miner_app(wallet, int(os.environ["ORBITAL_NETUID"]),
-                            os.environ["ORBITAL_MARKET_RPC"], os.environ["ORBITAL_STATE_PATH"])
+                            os.environ["ORBITAL_MARKET_RPC"], os.environ["ORBITAL_STATE_PATH"],
+                            os.getenv("ORBITAL_MINER_STRATEGY", "baseline"))

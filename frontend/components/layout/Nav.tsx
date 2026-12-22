@@ -76,6 +76,19 @@ export function Nav() {
       </div>
 
       <div className="col-span-8 grid grid-flow-col auto-cols-max items-center justify-self-end gap-3 md:col-start-9 md:col-end-13">
+        <Link
+          href="/app/subnet"
+          className="hidden sm:inline-flex items-center px-2 py-1.5 transition-colors hover:opacity-90"
+          style={{
+            color: color.textMuted,
+            fontFamily: typography.p2.family,
+            fontSize: typography.p2.size,
+            letterSpacing: typography.p2.letterSpacing,
+          }}
+        >
+          Subnet
+        </Link>
+
         <button
           onClick={toggleTheme}
           className="grid place-items-center px-2 py-1.5 border transition-colors hover:opacity-90"

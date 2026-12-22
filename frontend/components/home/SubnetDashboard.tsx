@@ -12,6 +12,9 @@ type Ladder = {
   miner_hotkey: string;
   band_ppm: number[];
   weight_block_hash: string;
+  weight_verified_block: number;
+  market_start_hash?: string;
+  market_end_hash?: string;
 };
 
 const metagraph = parseAbi([
@@ -43,17 +46,22 @@ async function loadStatus(): Promise<Status | null> {
   }
 }
 
-async function loadLadder(): Promise<Ladder | null> {
+async function loadLadder(): Promise<{ ladder: Ladder | null; state: "ok" | "pending" | "unconfigured" | "unavailable" }> {
   const endpoint = process.env.ORBITAL_SUBNET_API_URL;
-  if (!endpoint) return null;
+  if (!endpoint) return { ladder: null, state: "unconfigured" };
   try {
     const response = await fetch(new URL("/v1/ladder", endpoint), {
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
     });
-    return response.ok ? await response.json() as Ladder : null;
+    if (response.status === 503 && (await response.json()).detail === "No settled ladder available") {
+      return { ladder: null, state: "pending" };
+    }
+    if (!response.ok) return { ladder: null, state: "unavailable" };
+    const value = await response.json() as Ladder;
+    return validLadder(value) ? { ladder: value, state: "ok" } : { ladder: null, state: "unavailable" };
   } catch {
-    return null;
+    return { ladder: null, state: "unavailable" };
   }
 }
 
@@ -62,23 +70,34 @@ function validLadder(value: Ladder | null): value is Ladder {
     Array.isArray(value.band_ppm) && value.band_ppm.length === NUM_BANDS &&
     value.band_ppm.every((n) => Number.isSafeInteger(n) && n >= 0) &&
     value.band_ppm.reduce((sum, n) => sum + n, 0) === 1_000_000 &&
-    typeof value.weight_block_hash === "string";
+    typeof value.miner_hotkey === "string" && value.miner_hotkey.length > 0 &&
+    Number.isSafeInteger(value.weight_verified_block) && value.weight_verified_block > 0 &&
+    typeof value.weight_block_hash === "string" && /^0x[0-9a-f]{64}$/i.test(value.weight_block_hash);
 }
 
 const method = [
-  ["01", "Submit", "Registered miners commit a 31 band liquidity allocation and a stablecoin risk forecast, then reveal the signed proposal."],
-  ["02", "Verify", "The validator scores proposals against finalized market events and replays allocations against the Orbital hook."],
-  ["03", "Reward", "Verified scores become Bittensor Testnet weights. Liquidity providers can inspect a settled allocation before using it."],
+  ["01", "Commit & Reveal", "Registered miners commit a 31-band allocation and a 7-day USDC/USDT0 depeg forecast, then reveal after the observation window closes."],
+  ["02", "Replay & Score", "Validators replay finalized Arbitrum One trades and seeded stress waves on the Orbital hook and a Uniswap v3 benchmark (20% history / 50% unseen / 30% stress)."],
+  ["03", "Set Weights", "Combined 70% ladder + 30% rolling Brier forecast scores become rank-based, commit-reveal timelocked weights on Bittensor Testnet."],
+] as const;
+
+const scoringRules = [
+  ["Ladder blend", "20% historical · 50% unseen · 30% worst-quarter stress"],
+  ["Forecast score", "30% weight · rolling 8 resolved 7-day Brier windows"],
+  ["Band cap", "50% max allocation per band (500,000 ppm)"],
+  ["Copy filter", "1% L1 distance rejects later duplicate commits"],
+  ["Weighting", "Rank-based with ties, ≥2 distinct eligible miners"],
 ] as const;
 
 export async function SubnetDashboard() {
-  const [rawStatus, rawLadder] = await Promise.all([
-    loadStatus(), loadLadder(),
-  ]);
-  const status = rawStatus;
-  const ladder = validLadder(rawLadder) ? rawLadder : null;
+  const [status, ladderResult] = await Promise.all([loadStatus(), loadLadder()]);
+  const ladder = ladderResult.ladder;
+  const maxAllocation = ladder ? Math.max(...ladder.band_ppm, 1) : 1;
   const miners = status?.neurons.filter((n) => !n.validator) ?? [];
   const validators = status?.neurons.filter((n) => n.validator) ?? [];
+  const ladderMessage = ladderResult.state === "pending"
+    ? "The first ladder will appear here after its weights are confirmed on Bittensor Testnet."
+    : "Ladder data is temporarily unavailable.";
   return (
     <section id="network" className="w-full max-w-7xl mx-auto px-6 py-12 md:py-20 scroll-mt-16">
       <p className="uppercase tracking-widest text-xs" style={{ color: color.textMuted, fontFamily: typography.p3.family }}>Bittensor Testnet / NetUID 744</p>
@@ -89,11 +108,16 @@ export async function SubnetDashboard() {
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
         <a href="#ladder" className="border px-4 py-2 text-sm" style={{ background: color.textPrimary, color: color.bg }}>View the allocation</a>
+        <a href="#forecast" className="border px-4 py-2 text-sm" style={{ borderColor: color.border, color: color.textPrimary }}>Forecast API</a>
         <a href="#participate" className="border px-4 py-2 text-sm" style={{ borderColor: color.border, color: color.textPrimary }}>Run a miner</a>
       </div>
-      <div className="mt-12 grid gap-px border md:grid-cols-3" style={{ borderColor: color.border, background: color.border }}>
-        {[["SUBNET", "744"], ["REGISTERED MINERS", status ? String(miners.length) : "Unavailable"],
-          ["LIVE TESTNET BLOCK", status ? status.block.toLocaleString("en-US") : "Unavailable"]].map(([label, value]) => (
+      <div className="mt-12 grid gap-px border sm:grid-cols-2 md:grid-cols-4" style={{ borderColor: color.border, background: color.border }}>
+        {[
+          ["SUBNET", "744"],
+          ["VALIDATORS", status ? String(validators.length) : "Unavailable"],
+          ["REGISTERED MINERS", status ? String(miners.length) : "Unavailable"],
+          ["LIVE TESTNET BLOCK", status ? status.block.toLocaleString("en-US") : "Unavailable"],
+        ].map(([label, value]) => (
           <div key={label} className="p-6" style={{ background: color.bg }}>
             <p className="text-xs tracking-widest" style={{ color: color.textMuted }}>{label}</p>
             <p className="mt-4 text-3xl tabular-nums" style={{ color: color.textPrimary }}>{value}</p>
@@ -104,19 +128,31 @@ export async function SubnetDashboard() {
         <div>
           <h2 className="text-2xl" style={{ color: color.textPrimary }}>Latest settled ladder</h2>
           <p className="mt-3 leading-relaxed" style={{ color: color.textMuted }}>
-            The ladder shows how the miner with the highest ladder score distributes capital across Orbital’s bands. Liquidity providers can use those percentages to plan their own positions.
+            Shows how the top-scoring miner distributes capital across Orbital’s 31 bands once timelocked weights are confirmed on NetUID 744.
           </p>
         </div>
         {ladder ? <div>
-          <p className="text-sm" style={{ color: color.textMuted }}>Epoch {ladder.epoch} · Miner {ladder.miner_hotkey}</p>
-          <div className="mt-6 grid grid-cols-3 gap-4 sm:grid-cols-5 lg:grid-cols-6">
+          <p className="break-all text-sm" style={{ color: color.textMuted }}>
+            Epoch {ladder.epoch} · Miner {ladder.miner_hotkey}
+            {" · Verified block "}{ladder.weight_verified_block.toLocaleString("en-US")}
+          </p>
+          <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-6">
             {ladder.band_ppm.map((allocation, band) => <div key={band} className="border-t pt-3" style={{ borderColor: color.border }}>
               <p className="text-xs" style={{ color: color.textMuted }}>{bandLabel(band)}</p>
               <p className="mt-1 tabular-nums" style={{ color: color.textPrimary }}>{allocation / 10_000}%</p>
+              <div className="mt-2 h-1.5 w-full" style={{ background: color.surface2 }}>
+                <div
+                  className="h-full"
+                  style={{
+                    width: `${(allocation / maxAllocation) * 100}%`,
+                    background: color.accent,
+                  }}
+                />
+              </div>
             </div>)}
           </div>
           <p className="mt-6 break-all text-xs" style={{ color: color.textMuted }}>Weight block {ladder.weight_block_hash}</p>
-        </div> : <p className="text-lg" style={{ color: color.textPrimary }}>Awaiting the first verified settlement.</p>}
+        </div> : <p className="text-lg" style={{ color: color.textPrimary }}>{ladderMessage}</p>}
       </div>
       <div className="mt-16 grid gap-8 border-t pt-8 md:grid-cols-3" style={{ borderColor: color.border }}>
         {method.map(([number, title, description]) => <article key={number} className="border-b pb-8" style={{ borderColor: color.border }}>
@@ -125,10 +161,42 @@ export async function SubnetDashboard() {
           <p className="mt-4 leading-relaxed" style={{ color: color.textMuted }}>{description}</p>
         </article>)}
       </div>
+      <div id="forecast" className="mt-16 grid gap-10 border-t pt-8 md:grid-cols-2 scroll-mt-20" style={{ borderColor: color.border }}>
+        <div>
+          <h2 className="text-2xl" style={{ color: color.textPrimary }}>Scoring &amp; anti-gaming</h2>
+          <dl className="mt-5 divide-y border-t border-b text-sm" style={{ borderColor: color.border }}>
+            {scoringRules.map(([label, detail]) => (
+              <div key={label} className="grid grid-cols-[120px_1fr] gap-4 py-3">
+                <dt style={{ color: color.textMuted }}>{label}</dt>
+                <dd style={{ color: color.textPrimary }}>{detail}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        <div>
+          <h2 className="text-2xl" style={{ color: color.textPrimary }}>Paid forecast API</h2>
+          <p className="mt-3 leading-relaxed" style={{ color: color.textMuted }}>
+            Read the settled 31-band allocation for free at <code style={{ fontFamily: "var(--font-mono)", color: color.textPrimary }}>GET /v1/ladder</code>.
+            Request weighted 7-day USDC/USDT0 depeg probabilities at <code style={{ fontFamily: "var(--font-mono)", color: color.textPrimary }}>GET /v1/forecast</code> using x402 v2 headers (<code style={{ fontFamily: "var(--font-mono)" }}>orbital-tao-transfer</code>, 0.001 test TAO on Bittensor EVM Testnet chain 945).
+          </p>
+          <p className="mt-4 text-sm" style={{ color: color.textMuted }}>
+            Purchases open once a forecast has resolved scoring history and the payment service is enabled.
+          </p>
+          <a href="https://github.com/devndesigner6/orbital-bittensor/blob/main/subnet/PLAN.md" className="mt-4 inline-block text-sm underline" style={{ color: color.textPrimary }}>
+            View payment &amp; verification runbook
+          </a>
+        </div>
+      </div>
       {status && <div id="participants" className="mt-16 border-t pt-8 scroll-mt-20" style={{ borderColor: color.border }}>
         <h2 className="text-2xl" style={{ color: color.textPrimary }}>Registered participants</h2>
-        <div className="mt-6 space-y-3 text-sm" style={{ color: color.textMuted }}>
-          {[...validators, ...miners].map((n) => <p key={n.uid} className="break-all">UID {n.uid} · {n.validator ? "Validator" : "Miner"} · {n.hotkey}</p>)}
+        <div className="mt-6 divide-y border-t border-b text-sm" style={{ borderColor: color.border }}>
+          {[...validators, ...miners].map((n) => (
+            <div key={n.uid} className="grid gap-2 py-3 sm:grid-cols-[72px_100px_1fr]" style={{ color: color.textMuted }}>
+              <span className="tabular-nums" style={{ color: color.textPrimary }}>UID {n.uid}</span>
+              <span>{n.validator ? "Validator" : "Miner"}</span>
+              <code className="break-all" style={{ fontFamily: "var(--font-mono)" }}>{n.hotkey}</code>
+            </div>
+          ))}
         </div>
       </div>}
       <section id="participate" className="mt-16 scroll-mt-20 border-t pt-8" style={{ borderColor: color.border }}>
@@ -147,7 +215,7 @@ export async function SubnetDashboard() {
             <p className="mt-2">Get a testnet validator permit, collect signed submissions, and run the replay and scoring worker.</p>
           </div>
         </div>
-        <a href="https://github.com/devndesigner6/orbital-bittensor#miner-validator-and-api" className="mt-6 inline-block underline" style={{ color: color.textPrimary }}>Read the operator guide</a>
+        <a href="https://github.com/devndesigner6/orbital-bittensor#run-miners-validator-and-api" className="mt-6 inline-block underline" style={{ color: color.textPrimary }}>Read the operator guide</a>
       </section>
     </section>
   );

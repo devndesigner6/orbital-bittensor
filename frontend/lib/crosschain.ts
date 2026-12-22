@@ -66,7 +66,7 @@ export const ETHEREUM_SEPOLIA_ID = 11155111;
 export const BASE_SEPOLIA_ID = 84532;
 
 export const DEPLOYMENTS: Record<number, CrossChainDeployment> = {
-  // Generated from orbitalHook/deployments.json - keep the two in step.
+  // Generated from the root deployments.json.
   [ARBITRUM_SEPOLIA_ID]: {
     chainId: ARBITRUM_SEPOLIA_ID,
     name: "Arbitrum Sepolia",

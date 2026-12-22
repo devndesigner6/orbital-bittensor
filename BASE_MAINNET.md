@@ -27,7 +27,7 @@ Provide the public deployer address, select a capital amount, and prepare a loca
 
 ## Checks and simulation
 
-Run from `orbitalHook/`. Keep solc 0.8.30, via IR, optimizer 200 and the Cancun EVM target. Mainnet preparation changes scripts and frontend configuration, not `src/` math.
+Run from the repository root. Keep solc 0.8.30, via IR, optimizer 200 and the Cancun EVM target. Mainnet preparation changes scripts and frontend configuration, not `src/` math.
 
 ```powershell
 forge build

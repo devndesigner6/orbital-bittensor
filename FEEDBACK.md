@@ -5,7 +5,7 @@ Submitted for **ETHOnline 2026, Uniswap Foundation, Best Uniswap Stack Contribut
 Project: **Orbital Hook**, a v4 hook that replaces constant-product with the Orbital sphere/torus curve so N stablecoins trade out of one shared reserve book instead of `N(N-1)/2` shallow pairs.
 
 Repo: https://github.com/Oxkai/Orbital.Hook
-Hook: [`orbitalHook/src/OrbitalHook.sol`](src/OrbitalHook.sol)
+Hook: [`src/OrbitalHook.sol`](src/OrbitalHook.sol)
 
 This is written from the perspective of a hook that fights the framework in an unusual way: it does not merely observe swaps, it *replaces the curve*. That path exercises corners of v4 that a fee-taking or logging hook never touches.
 

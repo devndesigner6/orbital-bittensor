@@ -113,11 +113,13 @@ class ProtocolTest(unittest.TestCase):
 
     def test_epoch_windows_and_future_observation(self):
         schedule = EpochSchedule(360, 60, 60)
-        self.assertEqual(schedule.at(359)["phase"], "observe")
+        self.assertEqual(schedule.at(359)["phase"], "reveal")
         self.assertEqual(schedule.at(360)["phase"], "commit")
         self.assertEqual(schedule.at(419)["phase"], "commit")
-        self.assertEqual(schedule.at(420)["phase"], "reveal")
+        self.assertEqual(schedule.at(420)["phase"], "observe")
         self.assertEqual(schedule.at(480)["phase"], "observe")
+        self.assertEqual(schedule.at(659)["observe_end"], 659)
+        self.assertEqual(schedule.at(660)["phase"], "reveal")
         with self.assertRaises(ValueError):
             EpochSchedule(120, 60, 60)
 
@@ -190,7 +192,7 @@ class ProtocolTest(unittest.TestCase):
             store.close()
 
     def test_deployment_indices_match_sorted_addresses(self):
-        registry = Path(__file__).resolve().parents[1] / "orbitalHook" / "deployments.json"
+        registry = Path(__file__).resolve().parents[1] / "deployments.json"
         for chain_id in (421614, 46630, 11155111, 84532):
             deployment = load_deployment(registry, chain_id)
             self.assertEqual(len(deployment["assets"]), 4)

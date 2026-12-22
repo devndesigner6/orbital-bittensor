@@ -36,10 +36,12 @@ class ForecastApiTest(unittest.TestCase):
                 store.end(1, 20, end_hash)
                 self.assertEqual(client.get("/v1/ladder").status_code, 503)
                 store.finish(1, {
-                    "netuid": 744, "start_hash": start_hash, "end_hash": end_hash,
-                    "miners": {"hotkey": {"reward": 1, "band_ppm": [1_000_000],
+                    "netuid": 744, "start_hash": start_hash, "end_hash": end_hash, "weight_status": "submitted",
+                    "miners": {"hotkey": {"uid": 1, "reward": 1, "band_ppm": [500_000, 500_000] + [0] * 29,
                                           "ladder_skill_num": 1, "ladder_skill_den": 1}},
                 }, weight_hash)
+                self.assertEqual(client.get("/v1/ladder").status_code, 503)
+                store.confirm_weights(1, 23, {1: 1.0})
                 ladder = client.get("/v1/ladder")
                 self.assertEqual(ladder.status_code, 200)
                 self.assertEqual(ladder.json()["weight_block_hash"], weight_hash)

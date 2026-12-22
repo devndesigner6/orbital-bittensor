@@ -4,7 +4,7 @@ A Uniswap v4 hook implementing the Orbital N-asset stableswap from [Paradigm (20
 
 The hook ([`src/OrbitalHook.sol`](src/OrbitalHook.sol)) holds the abstract Orbital state (the sphere reserve vector, the LP ticks, the fees) and replaces Uniswap's swap curve inside `beforeSwap`. Token custody stays in v4's `PoolManager`, the hook only holds matching ERC-6909 claim tokens. Each of the $\tfrac{N(N-1)}{2}$ pairs among the registered assets is a separate v4 pool, all pointing at this one hook and sharing one engine state.
 
-For the project overview and the frontend, see the [root README](../README.md).
+For the project overview and the frontend, see the [root README](README.md).
 
 ---
 

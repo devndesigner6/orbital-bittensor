@@ -159,6 +159,28 @@ export function Deployed() {
         </div>
 
         <div
+          className="mb-10 border border-dashed p-5"
+          style={{ borderColor: color.accent, backgroundColor: color.surface1 }}
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-3">
+            <span style={{ fontFamily: MONO, fontSize: "11px", letterSpacing: "0.08em", color: color.accent }}>
+              BITTENSOR TESTNET · NETUID 744
+            </span>
+            <a
+              href="/app/subnet"
+              style={{ fontFamily: MONO, fontSize: "11px", letterSpacing: "0.06em", color: color.textPrimary, textDecoration: "underline" }}
+            >
+              OPEN SUBNET DASHBOARD ↗
+            </a>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3 text-xs" style={{ fontFamily: MONO, color: color.textMuted }}>
+            <div>REGISTRATION · <span style={{ color: color.textPrimary }}>8693936-0006</span></div>
+            <div>ACTIVATION · <span style={{ color: color.textPrimary }}>8693962-0006</span></div>
+            <div>MINERS · <span style={{ color: color.textPrimary }}>baseline · tight · tail_hedged</span></div>
+          </div>
+        </div>
+
+        <div
           className="grid grid-cols-12 items-center gap-5 mb-6"
           style={{
             fontFamily: MONO,

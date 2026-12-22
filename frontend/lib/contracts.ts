@@ -8,7 +8,7 @@ import {
 
 // ─── Deployed addresses ───────────────────────────────────────────────────────
 // DERIVED, never hand-written. Every address here comes from the single registry
-// in `lib/crosschain.ts`, which is generated from `orbitalHook/deployments.json`.
+// in `lib/crosschain.ts`, which is generated from the root `deployments.json`.
 //
 // These used to be a second, hand-maintained copy of the addresses, and it went
 // stale the moment anything was redeployed: the pools, positions and

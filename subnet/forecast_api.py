@@ -27,7 +27,8 @@ def latest_ladder(db, before=None):
         before = 1 << 62
     row = db.execute(
         "SELECT epoch, result_json, weight_block_hash FROM market_epochs "
-        "WHERE epoch < ? AND weight_block_hash IS NOT NULL ORDER BY epoch DESC LIMIT 1",
+        "WHERE epoch < ? AND weight_block_hash IS NOT NULL "
+        "AND json_extract(result_json, '$.weight_status') = 'applied' ORDER BY epoch DESC LIMIT 1",
         (before,),
     ).fetchone()
     if not row:
@@ -43,8 +44,10 @@ def latest_ladder(db, before=None):
     ))
     return {"epoch": epoch, "netuid": evidence.get("netuid"), "miner_hotkey": key, "band_ppm": best["band_ppm"],
             "weight_block_hash": weight_block_hash,
+            "weight_verified_block": evidence.get("weight_verified_block"),
             "market_start_hash": evidence["start_hash"], "market_end_hash": evidence["end_hash"],
-            "scores": {hotkey: item["reward"] for hotkey, item in candidates.items()}}
+            "scores": {hotkey: max(Fraction(0), 1 + Fraction(item["forecast_skill_num"], item["forecast_skill_den"]))
+                       for hotkey, item in candidates.items() if item.get("forecast_history_count", 0) > 0}}
 
 
 def current_forecast(path, now):

@@ -2,9 +2,45 @@
 
 from fractions import Fraction
 
+from protocol import BAND_COUNT, PPM
 from strategy import FORECAST_BPS, peg_quality_bps
 
-PPM = 1_000_000
+MAX_BAND_PPM = PPM // 2
+COPY_DISTANCE_PPM = PPM // 100
+
+
+def valid_ladder(bands):
+    return (len(bands) == BAND_COUNT and all(type(value) is int and 0 <= value <= MAX_BAND_PPM for value in bands)
+            and sum(bands) == PPM)
+
+
+def copied_miners(entries):
+    """Keep the earliest eligible submission in each near-copy group."""
+    kept = []
+    copied = set()
+    for hotkey, _, bands in sorted(entries, key=lambda entry: (entry[1], entry[0])):
+        if not valid_ladder(bands):
+            raise ValueError("copy detection requires capped ladders")
+        if any(sum(abs(a - b) for a, b in zip(bands, first)) <= COPY_DISTANCE_PPM for first in kept):
+            copied.add(hotkey)
+        else:
+            kept.append(bands)
+    return copied
+
+
+def worst_quarter(scores):
+    if not scores:
+        raise ValueError("stress scores are required")
+    lowest = sorted(scores)[:max(1, len(scores) // 4)]
+    return sum(lowest, Fraction(0)) / len(lowest)
+
+
+def blend_ladder_skills(historical, unseen, stress):
+    return (2 * historical + 5 * unseen + 3 * stress) / 10
+
+
+def rolling_forecast_skill(scores):
+    return sum(scores, Fraction(0)) / len(scores) if scores else Fraction(0)
 
 
 def brier_skill(probabilities, outcomes, baseline, weights=None):

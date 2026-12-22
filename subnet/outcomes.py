@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from fractions import Fraction
 
 from market import ARBITRUM_ONE, MAX_BLOCKS, SWAP_TOPIC, USDC_USDT0_POOL, collect, decode_swap, rpc, verify_real_stable_market
 
@@ -14,6 +15,7 @@ class MarketEpochStore:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("CREATE TABLE IF NOT EXISTS market_epochs (epoch INTEGER PRIMARY KEY, start_block INTEGER NOT NULL, start_hash TEXT NOT NULL, end_block INTEGER, end_hash TEXT, result_json TEXT, weight_block_hash TEXT)")
         self.db.execute("CREATE TABLE IF NOT EXISTS forecast_starts (epoch INTEGER PRIMARY KEY, timestamp INTEGER NOT NULL)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS forecast_results (epoch INTEGER PRIMARY KEY, end_block INTEGER NOT NULL, end_hash TEXT NOT NULL, skills_json TEXT NOT NULL)")
         self.db.commit()
 
     def start(self, epoch, block, block_hash, timestamp=None):
@@ -62,6 +64,52 @@ class MarketEpochStore:
             "SELECT epoch FROM market_epochs WHERE end_block IS NOT NULL AND result_json IS NULL ORDER BY epoch"
         )]
 
+    def pending_forecasts(self, market_timestamp):
+        rows = self.db.execute(
+            "SELECT starts.epoch FROM forecast_starts AS starts "
+            "LEFT JOIN forecast_results AS results ON results.epoch = starts.epoch "
+            "WHERE results.epoch IS NULL AND starts.timestamp + ? <= ? "
+            "AND EXISTS (SELECT 1 FROM reveals WHERE reveals.epoch = starts.epoch) ORDER BY starts.epoch LIMIT 8",
+            (FORECAST_SECONDS, market_timestamp),
+        )
+        return [row[0] for row in rows]
+
+    def record_forecast(self, epoch, end_block, end_hash, skills):
+        with self.db:
+            self.db.execute(
+                "INSERT INTO forecast_results VALUES (?, ?, ?, ?)",
+                (epoch, end_block, end_hash, json.dumps({key: str(value) for key, value in skills.items()}, sort_keys=True)),
+            )
+
+    def submitted_weights(self):
+        return [(epoch, block_hash, json.loads(raw)) for epoch, block_hash, raw in self.db.execute(
+            "SELECT epoch, weight_block_hash, result_json FROM market_epochs WHERE weight_block_hash IS NOT NULL "
+            "AND json_extract(result_json, '$.weight_status') = 'submitted' ORDER BY epoch"
+        )]
+
+    def confirm_weights(self, epoch, verified_block, applied_row):
+        with self.db:
+            result = json.loads(self.get(epoch)["result_json"])
+            if result["weight_status"] != "submitted":
+                raise ValueError("weights are not awaiting confirmation")
+            result.update(weight_status="applied", weight_verified_block=verified_block, applied_weights=applied_row)
+            self.db.execute("UPDATE market_epochs SET result_json = ? WHERE epoch = ?",
+                            (json.dumps(result, sort_keys=True, separators=(",", ":")), epoch))
+
+    def forecast_history(self, miner, before_epoch, market_block):
+        rows = self.db.execute(
+            "SELECT skills_json FROM forecast_results WHERE epoch < ? AND end_block <= ? ORDER BY epoch DESC",
+            (before_epoch, market_block),
+        )
+        skills = []
+        for (raw,) in rows:
+            results = json.loads(raw)
+            if miner in results:
+                skills.append(Fraction(results[miner]))
+                if len(skills) == 8:
+                    break
+        return skills
+
     def close(self):
         self.db.close()
 
@@ -78,6 +126,33 @@ def market_head(url, tag="finalized", include_timestamp=False):
 
 def finalized_head(url):
     return market_head(url)
+
+
+def market_at(url, timestamp):
+    """Return the latest finalized Arbitrum block at or before a fixed boundary."""
+    if int(rpc(url, "eth_chainId", []), 16) != ARBITRUM_ONE:
+        raise ValueError("market RPC must be Arbitrum One")
+    head = rpc(url, "eth_getBlockByNumber", ["finalized", False])
+    if int(head["timestamp"], 16) <= timestamp:
+        return None
+    high = int(head["number"], 16)
+    step = 512
+    while True:
+        low = max(0, high - step)
+        lower = rpc(url, "eth_getBlockByNumber", [hex(low), False])
+        if int(lower["timestamp"], 16) <= timestamp:
+            break
+        if low == 0:
+            raise ValueError("market boundary predates Arbitrum")
+        high, step = low, step * 2
+    while high - low > 1:
+        mid = (low + high) // 2
+        block = rpc(url, "eth_getBlockByNumber", [hex(mid), False])
+        if int(block["timestamp"], 16) <= timestamp:
+            low, lower = mid, block
+        else:
+            high = mid
+    return low, lower["hash"], int(lower["timestamp"], 16)
 
 
 def forecast_window(url, start, start_hash):

@@ -23,6 +23,13 @@ const REFS = [
     year: "2019",
     href: "https://resources.curve.finance/pdf/stableswap-paper.pdf",
   },
+  {
+    n: "04",
+    authors: "Opentensor Foundation",
+    title: "Bittensor: A Peer-to-Peer Intelligence Market",
+    year: "2024",
+    href: "https://bittensor.com/whitepaper",
+  },
 ] as const;
 
 export function References() {

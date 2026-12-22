@@ -4,7 +4,7 @@ The web app for **Orbital**, an N-asset stableswap built as a **Uniswap v4 hook*
 
 **Subnet dashboard:** `/app/subnet` · Bittensor Testnet NetUID 744.
 
-Contracts live in [`../orbitalHook/src`](../orbitalHook/src). The pools the app talks to are registered in [`lib/crosschain.ts`](lib/crosschain.ts), generated from `orbitalHook/deployments.json`.
+Contracts live in [`../src`](../src). The pools the app talks to are registered in [`lib/crosschain.ts`](lib/crosschain.ts), generated from [`../deployments.json`](../deployments.json).
 
 ## What's in the app
 

@@ -22,3 +22,4 @@ node_modules/
 script/realworld/.keys
 script/realworld/.evaluation-*/
 script/realworld/.evaluation-foundry.tar.gz
+__pycache__/

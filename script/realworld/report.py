@@ -100,6 +100,7 @@ def usd(raw):
 
 
 summary = {
+    "kind": replay.get("kind", "finalized_market"),
     "source": replay["source"],
     "sampledFrom": replay["population"],
     "blocks": [replay["fromBlock"], replay["toBlock"]],
@@ -125,14 +126,17 @@ def link(h, label=None):
     return f"[{label}]({explorer}{h})" if explorer else f"`{h[:10]}…`"
 
 
+stress = plan.get("stressReplay", False)
 lines = [
-    "# Real-world replay: Orbital vs Uniswap v3 on Arbitrum One",
+    "# Seeded stress replay" if stress else "# Real-world replay: Orbital vs Uniswap v3 on Arbitrum One",
     "",
-    f"Trades: {summary['trades']} real USDC/USDT0 swaps sampled from {summary['sampledFrom']} "
+    f"Trades: {summary['trades']} generated trades on an Arbitrum One fork at block {plan.get('forkBlock', '?')}."
+    if stress else f"Trades: {summary['trades']} real USDC/USDT0 swaps sampled from {summary['sampledFrom']} "
     f"in {replay['source']}, blocks {summary['blocks'][0]}–{summary['blocks'][1]}, replayed in their real order "
     f"on a fork of Arbitrum One at block {plan.get('forkBlock', '?')}.",
     "",
-    "Between trades, a rebalancing transaction returns each pool to its pre-trade state, standing in for the "
+    "The pools retain their state between stress trades to expose the effect of sustained sell pressure."
+    if stress else "Between trades, a rebalancing transaction returns each pool to its pre-trade state, standing in for the "
     "arbitrage that keeps mainnet pools at the market price, so every trade meets a pool at the market price. "
     "Outputs are the Transfer to the trader in each trade's receipt; gas is the receipt's gasUsed.",
     "",
@@ -170,7 +174,7 @@ lines = [
     "",
     "## Every trade",
     "",
-    "| # | Real trade | Size | Direction | v3 paid | Orbital paid | Δ bps | Gas v3 / Orbital |",
+    "| # | Source trade | Size | Direction | v3 paid | Orbital paid | Δ bps | Gas v3 / Orbital |",
     "|---|---|---:|---|---:|---:|---:|---|",
 ]
 for i, r in enumerate(rows, 1):
@@ -179,8 +183,9 @@ for i, r in enumerate(rows, 1):
     orb_cell = f"{usd(orb['out']):,.6f} {link(orb['tx'], 'tx')}" if "out" in orb else "refused"
     d = f"{bps(r):+.2f}" if r in both else ("dust" if r in filled else "—")
     gas = f"{v3['gas']:,} / {orb['gas']:,}" if r in filled else "—"
+    source = f"[{r['realTx'][:10]}…]({ARBISCAN}{r['realTx']})" if r["realTx"] else "Seeded stress trade"
     lines.append(
-        f"| {i} | [{r['realTx'][:10]}…]({ARBISCAN}{r['realTx']}) | ${usd(r['amountIn']):,.2f} | {r['direction']} "
+        f"| {i} | {source} | ${usd(r['amountIn']):,.2f} | {r['direction']} "
         f"| {v3_cell} | {orb_cell} | {d} | {gas} |"
     )
 refusals = [(i, r) for i, r in enumerate(rows, 1) if "refused" in r["orbital"] or "refused" in r["v3"]]

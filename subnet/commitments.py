@@ -10,7 +10,9 @@ class CommitmentStore:
     def __init__(self, path):
         self.db = sqlite3.connect(path)
         self.db.execute("PRAGMA journal_mode=WAL")
-        self.db.execute("CREATE TABLE IF NOT EXISTS commits (epoch INTEGER NOT NULL, miner TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(epoch, miner))")
+        self.db.execute("CREATE TABLE IF NOT EXISTS commits (epoch INTEGER NOT NULL, miner TEXT NOT NULL, digest TEXT NOT NULL, block INTEGER, PRIMARY KEY(epoch, miner))")
+        if "block" not in {row[1] for row in self.db.execute("PRAGMA table_info(commits)")}:
+            self.db.execute("ALTER TABLE commits ADD COLUMN block INTEGER")
         self.db.execute("CREATE TABLE IF NOT EXISTS reveals (epoch INTEGER NOT NULL, miner TEXT NOT NULL, submission TEXT NOT NULL, salt TEXT NOT NULL, block INTEGER NOT NULL, PRIMARY KEY(epoch, miner))")
         self.db.commit()
 
@@ -23,7 +25,7 @@ class CommitmentStore:
             raise ValueError("invalid commitment digest")
         try:
             with self.db:
-                self.db.execute("INSERT INTO commits VALUES (?, ?, ?)", (epoch, miner, digest))
+                self.db.execute("INSERT INTO commits (epoch, miner, digest, block) VALUES (?, ?, ?, ?)", (epoch, miner, digest, block))
         except sqlite3.IntegrityError as exc:
             raise ValueError("miner already committed for this epoch") from exc
 
@@ -45,6 +47,10 @@ class CommitmentStore:
 
     def has_commit(self, epoch, miner):
         return self.db.execute("SELECT 1 FROM commits WHERE epoch = ? AND miner = ?", (epoch, miner)).fetchone() is not None
+
+    def commit_block(self, epoch, miner):
+        row = self.db.execute("SELECT block FROM commits WHERE epoch = ? AND miner = ?", (epoch, miner)).fetchone()
+        return row[0] if row else None
 
     def has_reveal(self, epoch, miner):
         return self.db.execute("SELECT 1 FROM reveals WHERE epoch = ? AND miner = ?", (epoch, miner)).fetchone() is not None

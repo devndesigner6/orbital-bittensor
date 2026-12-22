@@ -129,6 +129,7 @@ contract RealWorldReplayScript is Script {
         string memory json = vm.readFile(path);
         bool[] memory usdcIn = json.readBoolArray(".usdcIn");
         uint256[] memory amountIn = json.readUintArray(".amountIn");
+        bool stressReplay = vm.envOr("ORBITAL_STRESS_REPLAY", false);
 
         // USDC is the lower address, so it is currency0 of the Orbital pair.
         PoolKey memory key = PoolKey({
@@ -187,7 +188,7 @@ contract RealWorldReplayScript is Script {
                         })
                     );
                     v3Sent[i] = true;
-                    v3Rebalanced[i] = _rebalanceV3(v3, trader, tout, tin, v3Price);
+                    if (!stressReplay) v3Rebalanced[i] = _rebalanceV3(v3, trader, tout, tin, v3Price);
                     (uint160 after_,,,,,,) = IUniswapV3PoolState(ArbitrumOne.V3_USDC_USDT0_POOL).slot0();
                     uint256 miss = after_ > v3Price ? after_ - v3Price : v3Price - after_;
                     if (miss > worstV3Miss) worstV3Miss = miss;
@@ -209,7 +210,10 @@ contract RealWorldReplayScript is Script {
                 vm.broadcast();
                 v4.swapExactTokensForTokens(amountIn[i], 0, usdcIn[i], key, "", trader, block.timestamp + 1 hours);
                 orbitalSent[i] = true;
-                orbitalRebalanced[i] = _rebalanceOrbital(v4, key, IOrbitalHook(hook), trader, !usdcIn[i], outIdx, outReserve);
+                if (!stressReplay) {
+                    orbitalRebalanced[i] =
+                        _rebalanceOrbital(v4, key, IOrbitalHook(hook), trader, !usdcIn[i], outIdx, outReserve);
+                }
                 {
                     uint256 back = IOrbitalHook(hook).reserves(inIdx);
                     uint256 miss = back > inReserve ? back - inReserve : inReserve - back;
@@ -225,6 +229,7 @@ contract RealWorldReplayScript is Script {
         plan.serialize("trader", trader);
         plan.serialize("forkBlock", block.number);
         plan.serialize("orbitalAligned", aligned);
+        plan.serialize("stressReplay", stressReplay);
         plan.serialize("v3Sent", v3Sent);
         plan.serialize("orbitalSent", orbitalSent);
         plan.serialize("v3Rebalanced", v3Rebalanced);

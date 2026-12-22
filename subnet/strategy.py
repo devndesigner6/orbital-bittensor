@@ -33,7 +33,9 @@ def peg_quality_bps(sqrt_price_x96: int, token0_decimals: int, token1_decimals: 
 
 
 def choose_submission(epoch: int, hotkey: str, swaps: list[dict], token0_decimals: int,
-                      token1_decimals: int, pair_name: str):
+                      token1_decimals: int, pair_name: str, mode: str = "baseline"):
+    if mode not in ("baseline", "tight", "tail_hedged"):
+        raise ValueError("unknown miner strategy")
     if not swaps:
         raise ValueError("cannot train on an empty finalized market window")
     if len(DEPEG_BPS) != BAND_COUNT or not pair_name.isascii() or not pair_name.isalnum() or not pair_name.isupper():
@@ -55,15 +57,25 @@ def choose_submission(epoch: int, hotkey: str, swaps: list[dict], token0_decimal
         lower_tail = quality
         if seen >= tail_cutoff:
             break
-    # The lower tail is measured for a miner's own sanity checks; the final
-    # allocation is derived from the complete forecast curve below so it can
-    # be independently checked by every validator.
-    if lower_tail < 0:
-        raise ValueError("invalid observed market price")
     forecasts = []
     for threshold in FORECAST_BPS:
         below = sum(quality < threshold for quality, _ in observations)
         # Beta(1,1) smoothing prevents a zero-risk assertion from one sample.
         probability = ((below + 1) * PPM) // (len(observations) + 2)
         forecasts.append(Forecast(pair_name, threshold, probability))
-    return Submission(epoch, hotkey, REFERENCE_LADDER_PPM, tuple(forecasts))
+    bands = list(REFERENCE_LADDER_PPM)
+    if mode == "tight":
+        # Concentrate around the deepest historical peg readings.
+        band = next((i for i, threshold in enumerate(DEPEG_BPS[:-2]) if lower_tail >= threshold), BAND_COUNT - 3)
+        bands = [0] * BAND_COUNT
+        bands[band:band + 3] = [500_000, 300_000, 200_000]
+    elif mode == "tail_hedged":
+        # Reserve 40% for wider bands even when the recent market stayed calm.
+        bands[0] -= 100_000
+        bands[1] -= 100_000
+        bands[2] -= 200_000
+        target = min(range(12, 25), key=lambda i: (abs(forecasts[i].probability_ppm - 50_000), i))
+        bands[target] += 150_000
+        bands[target + 1] += 100_000
+        bands[-1] += 150_000
+    return Submission(epoch, hotkey, tuple(bands), tuple(forecasts))

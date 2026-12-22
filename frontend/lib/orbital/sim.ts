@@ -1,5 +1,5 @@
 // Pure simulation math for a 3-token Orbital pool: a faithful float port of the
-// on-chain geometry in orbitalHook/src/libraries (SphereMath + TickLib) and the
+// on-chain geometry in src/libraries (SphereMath + TickLib) and the
 // OrbitalHook engine. Used to draw two correct cross-sections of the reserve
 // sphere with real virtual reserves, real ticks and real capital efficiency.
 //

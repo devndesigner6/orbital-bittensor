@@ -20,16 +20,17 @@ class EpochSchedule:
         if type(block) is not int or block < 0:
             raise ValueError("invalid chain block")
         epoch, offset = divmod(block, self.blocks_per_epoch)
+        reveal_offset = self.blocks_per_epoch - self.reveal_blocks
         if offset < self.commit_blocks:
             phase = "commit"
-        elif offset < self.commit_blocks + self.reveal_blocks:
-            phase = "reveal"
-        else:
+        elif offset < reveal_offset:
             phase = "observe"
+        else:
+            phase = "reveal"
         start = epoch * self.blocks_per_epoch
         return {"epoch": epoch, "phase": phase, "block": block,
                 "commit_start": start, "commit_end": start + self.commit_blocks - 1,
-                "reveal_start": start + self.commit_blocks,
-                "reveal_end": start + self.commit_blocks + self.reveal_blocks - 1,
-                "observe_start": start + self.commit_blocks + self.reveal_blocks,
-                "observe_end": start + self.blocks_per_epoch - 1}
+                "reveal_start": start + reveal_offset,
+                "reveal_end": start + self.blocks_per_epoch - 1,
+                "observe_start": start + self.commit_blocks,
+                "observe_end": start + reveal_offset - 1}

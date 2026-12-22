@@ -14,10 +14,10 @@ from urllib.error import URLError
 from market import ARBITRUM_ONE, USDC, USDT0, collect_history, rpc, verify_real_stable_market
 from outcomes import finalized_head
 from protocol import BAND_COUNT, PPM
-from replay_builder import build_replay, write_replay
-from scoring import ladder_net_value
+from replay_builder import build_replay, stress_replays, write_replay
+from scoring import blend_ladder_skills, ladder_net_value, worst_quarter
 
-ROOT = Path(__file__).resolve().parents[1] / "orbitalHook"
+ROOT = Path(__file__).resolve().parents[1]
 REALWORLD = ROOT / "script" / "realworld"
 UNIFORM_LADDER = (PPM // BAND_COUNT + 1,) * (PPM % BAND_COUNT) + (
     PPM // BAND_COUNT,
@@ -127,6 +127,7 @@ class ForkEvaluator:
                            FOUNDRY_BROADCAST=str(directory / "broadcast"),
                            CAPITAL_PER_ASSET=str(self.capital),
                            ORBITAL_REPLAY_PATH=str(replay_file), ORBITAL_REPLAY_OUTPUT=str(directory),
+                           ORBITAL_STRESS_REPLAY="true" if replay.get("kind") == "seeded_stress" else "false",
                            ORBITAL_LADDER_PPM=",".join(map(str, allocation)))
                 try:
                     result = subprocess.run(["bash", "script/realworld/run.sh"], env=env, cwd=ROOT,
@@ -144,7 +145,9 @@ class ForkEvaluator:
                     report = json.load(stream)
                 seed_block = int((directory / "seed-block.txt").read_text(encoding="ascii"))
                 metrics = _score(url, plan["hook"], seed_block, report["trades"], final_price)
-                return {"capital_per_asset": self.capital, "metrics_usdt0_raw": metrics, **report}
+                provenance = {key: replay[key] for key in
+                              ("source", "kind", "toBlockHash", "seedBlockHash", "scenario", "shockBps") if key in replay}
+                return {"capital_per_asset": self.capital, "metrics_usdt0_raw": metrics, "input": provenance, **report}
             finally:
                 anvil.terminate()
                 try:
@@ -153,20 +156,41 @@ class ForkEvaluator:
                     anvil.kill()
                     anvil.wait()
 
-    def compare(self, allocations, future, snapshot):
-        replay = build_replay(future, snapshot["start_block"], snapshot["end_block"], snapshot["end_hash"])
-        price = Fraction(int(future[-1]["sqrt_price_x96"]) ** 2, 1 << 192)
-        runs = {UNIFORM_LADDER: self.run(UNIFORM_LADDER, snapshot, replay, price)}
-        reference = runs[UNIFORM_LADDER]["metrics_usdt0_raw"]["net_value"]
-        normalization = max(abs(reference), sum(replay["amountIn"]) // 10_000, 1)
-        scores = {}
-        for allocation in dict.fromkeys(allocations):
-            if allocation not in runs:
-                runs[allocation] = self.run(allocation, snapshot, replay, price)
-            run = runs[allocation]
-            net_value = run["metrics_usdt0_raw"]["net_value"]
-            scores[allocation] = Fraction(net_value - reference, normalization), run
-        return scores, runs[UNIFORM_LADDER]
+    def compare(self, allocations, history, future, snapshot):
+        """Check every allocation on identical forks with receipt-based scoring."""
+        allocations = tuple(dict.fromkeys(allocations))
+        first = min(swap["block"] for swap in history) - 1
+        history_start = rpc(self.fork_rpc, "eth_getBlockByNumber", [hex(first), False])
+        if not history_start or not history_start.get("hash"):
+            raise ValueError("historical fork boundary unavailable")
+        historical = build_replay(history, first, snapshot["start_block"], snapshot["start_hash"], sample=8, largest=3)
+        unseen = build_replay(future, snapshot["start_block"], snapshot["end_block"], snapshot["end_hash"], sample=12, largest=5)
+        stress = stress_replays(future, snapshot["end_hash"], self.capital)
+        sources = [
+            ("historical", {"start_block": first, "start_hash": history_start["hash"]}, historical,
+             Fraction(int(history[-1]["sqrt_price_x96"]) ** 2, 1 << 192)),
+            ("unseen", snapshot, unseen, Fraction(int(future[-1]["sqrt_price_x96"]) ** 2, 1 << 192)),
+            *((f"stress_{i + 1}", snapshot, replay, price) for i, (replay, price) in enumerate(stress)),
+        ]
+        baselines = {}
+        scores = {allocation: {} for allocation in allocations}
+        for label, origin, replay, price in sources:
+            baseline = self.run(UNIFORM_LADDER, origin, replay, price)
+            reference = baseline["metrics_usdt0_raw"]["net_value"]
+            normalization = max(abs(reference), sum(replay["amountIn"]) // 10_000, 1)
+            baselines[label] = baseline
+            for allocation in allocations:
+                report = baseline if allocation == UNIFORM_LADDER else self.run(allocation, origin, replay, price)
+                edge = Fraction(report["metrics_usdt0_raw"]["net_value"] - reference, normalization)
+                scores[allocation][label] = edge, report
+        result = {}
+        for allocation, runs in scores.items():
+            tail = worst_quarter([runs[label][0] for label in runs if label.startswith("stress_")])
+            combined = blend_ladder_skills(runs["historical"][0], runs["unseen"][0], tail)
+            result[allocation] = combined, {
+                label: {"score": str(edge), "report": report} for label, (edge, report) in runs.items()
+            }
+        return result, baselines
 
 
 if __name__ == "__main__":
