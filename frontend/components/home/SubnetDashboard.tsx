@@ -1,6 +1,7 @@
 import { createPublicClient, http, parseAbi } from "viem";
 import { color, typography } from "@/constants";
 import { bandLabel, NUM_BANDS } from "@/lib/bands";
+import { ForecastCheckout } from "./ForecastCheckout";
 
 type Status = {
   block: number;
@@ -15,6 +16,14 @@ type Ladder = {
   weight_verified_block: number;
   market_start_hash?: string;
   market_end_hash?: string;
+  rankings?: {
+    uid: number;
+    miner_hotkey: string;
+    reward: number;
+    ladder_skill: number;
+    forecast_history_count: number;
+    weight: number;
+  }[];
 };
 
 const metagraph = parseAbi([
@@ -75,6 +84,13 @@ function validLadder(value: Ladder | null): value is Ladder {
     typeof value.weight_block_hash === "string" && /^0x[0-9a-f]{64}$/i.test(value.weight_block_hash);
 }
 
+function rankedMiners(ladder: Ladder) {
+  if (!Array.isArray(ladder.rankings) || ladder.rankings.length > 256) return [];
+  return ladder.rankings.filter((row) => row && typeof row.miner_hotkey === "string" &&
+    Number.isSafeInteger(row.uid) && Number.isFinite(row.reward) && Number.isFinite(row.ladder_skill) &&
+    Number.isSafeInteger(row.forecast_history_count) && Number.isFinite(row.weight));
+}
+
 const method = [
   ["01", "Commit & Reveal", "Registered miners commit a 31-band allocation and a 7-day USDC/USDT0 depeg forecast, then reveal after the observation window closes."],
   ["02", "Replay & Score", "Validators replay finalized Arbitrum One trades and seeded stress waves on the Orbital hook and a Uniswap v3 benchmark (20% history / 50% unseen / 30% stress)."],
@@ -92,6 +108,7 @@ const scoringRules = [
 export async function SubnetDashboard() {
   const [status, ladderResult] = await Promise.all([loadStatus(), loadLadder()]);
   const ladder = ladderResult.ladder;
+  const rankings = ladder ? rankedMiners(ladder) : [];
   const maxAllocation = ladder ? Math.max(...ladder.band_ppm, 1) : 1;
   const miners = status?.neurons.filter((n) => !n.validator) ?? [];
   const validators = status?.neurons.filter((n) => n.validator) ?? [];
@@ -128,7 +145,7 @@ export async function SubnetDashboard() {
         <div>
           <h2 className="text-2xl" style={{ color: color.textPrimary }}>Latest settled ladder</h2>
           <p className="mt-3 leading-relaxed" style={{ color: color.textMuted }}>
-            Shows how the top-scoring miner distributes capital across Orbital’s 31 bands once timelocked weights are confirmed on NetUID 744.
+            Shows the best-scoring allocation across Orbital’s 31 bands once timelocked weights are confirmed on NetUID 744.
           </p>
         </div>
         {ladder ? <div>
@@ -152,8 +169,28 @@ export async function SubnetDashboard() {
             </div>)}
           </div>
           <p className="mt-6 break-all text-xs" style={{ color: color.textMuted }}>Weight block {ladder.weight_block_hash}</p>
+          <a href="/app/pools" className="mt-4 inline-block text-sm underline" style={{ color: color.textPrimary }}>Open pools to add liquidity</a>
         </div> : <p className="text-lg" style={{ color: color.textPrimary }}>{ladderMessage}</p>}
       </div>
+      {rankings.length > 0 && <div className="mt-12 overflow-x-auto border-t pt-8" style={{ borderColor: color.border }}>
+        <h2 className="text-2xl" style={{ color: color.textPrimary }}>Verified miner results</h2>
+        <p className="mt-2 text-sm" style={{ color: color.textMuted }}>Ladder skill measures performance against the uniform allocation. Zero is the baseline.</p>
+        <table className="mt-5 w-full min-w-max text-left text-sm" style={{ color: color.textPrimary }}>
+          <thead style={{ color: color.textMuted }}>
+            <tr>{["Miner", "Ladder skill", "Resolved forecasts", "Composite score", "Weight share"].map((column) =>
+              <th scope="col" key={column} className="px-4 py-2 font-medium">{column}</th>)}</tr>
+          </thead>
+          <tbody>{rankings.map((row) => (
+            <tr key={row.uid} className="border-t" style={{ borderColor: color.border }}>
+              <th scope="row" className="px-4 py-2 font-medium" title={row.miner_hotkey}>UID {row.uid}</th>
+              <td className="px-4 py-2 tabular-nums">{row.ladder_skill.toFixed(4)}</td>
+              <td className="px-4 py-2 tabular-nums">{row.forecast_history_count}</td>
+              <td className="px-4 py-2 tabular-nums">{row.reward.toFixed(4)}</td>
+              <td className="px-4 py-2 tabular-nums">{(row.weight * 100).toFixed(2)}%</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>}
       <div className="mt-16 grid gap-8 border-t pt-8 md:grid-cols-3" style={{ borderColor: color.border }}>
         {method.map(([number, title, description]) => <article key={number} className="border-b pb-8" style={{ borderColor: color.border }}>
           <p className="text-xs" style={{ color: color.textMuted }}>{number}</p>
@@ -182,6 +219,7 @@ export async function SubnetDashboard() {
           <p className="mt-4 text-sm" style={{ color: color.textMuted }}>
             Purchases open once a forecast has resolved scoring history and the payment service is enabled.
           </p>
+          <ForecastCheckout />
           <a href="https://github.com/devndesigner6/orbital-bittensor/blob/main/subnet/PLAN.md" className="mt-4 inline-block text-sm underline" style={{ color: color.textPrimary }}>
             View payment &amp; verification runbook
           </a>

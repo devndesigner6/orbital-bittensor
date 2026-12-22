@@ -167,7 +167,7 @@ async def main():
     nonces = SQLiteNonceStore(state_path)
     markets = MarketEpochStore(state_path)
     market_rpc = os.environ["ORBITAL_MARKET_RPC"]
-    evaluator = ForkEvaluator(os.getenv("ORBITAL_FORK_RPC") or market_rpc)
+    evaluator = ForkEvaluator(os.getenv("ORBITAL_FORK_RPC") or market_rpc, cache_dir=state_path.with_suffix(".replays"))
     schedule = EpochSchedule(360, 60, 60)
     configured = os.getenv("ORBITAL_LOCAL_MINERS", "")
     local_hotkey = os.getenv("ORBITAL_LOCAL_MINER_HOTKEY")

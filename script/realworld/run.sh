@@ -35,7 +35,12 @@ bash script/realworld/fund.sh "${CAPITAL_PER_ASSET:-1000000}" "$DEPLOYER"
 bash script/realworld/fund.sh 3000000 "$TRADER"
 
 echo "== deploying Orbital over live USDC, USDT0, USDG, DAI =="
-forge script script/DeployReal.s.sol --rpc-url "$RPC" --broadcast --slow --private-key "$DEPLOYER_KEY" \
+# Anvil mines immediately. Keep the script execution and the receipt checks, and skip Forge's second simulation.
+replay_flags=(--broadcast --slow)
+if [[ $FORK == anvil ]]; then
+  replay_flags+=(--skip-simulation)
+fi
+forge script script/DeployReal.s.sol --rpc-url "$RPC" "${replay_flags[@]}" --private-key "$DEPLOYER_KEY" \
   | grep -E "holds|capital|OrbitalHook:|TVL|ONCHAIN"
 HOOK=$(jq -r '[.transactions[] | select(.contractName == "OrbitalHook")][0].contractAddress' \
   "$FOUNDRY_BROADCAST/DeployReal.s.sol/42161/run-latest.json")
@@ -49,7 +54,7 @@ if [[ -n "${ORBITAL_REPLAY_PATH:-}" ]]; then
 else
   [[ -f script/realworld/replay.json ]] || { script/realworld/fetch-trades.sh; script/realworld/sample-trades.py; }
 fi
-HOOK=$HOOK forge script script/RealWorldReplay.s.sol --rpc-url "$RPC" --broadcast --slow \
+HOOK=$HOOK forge script script/RealWorldReplay.s.sol --rpc-url "$RPC" "${replay_flags[@]}" \
   --private-key "$TRADER_KEY" | grep -E "trades:|sent to|worst|market price|aligned|price after|ONCHAIN"
 
 echo "== report (from receipts) =="

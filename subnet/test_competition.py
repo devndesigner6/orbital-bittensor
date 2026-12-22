@@ -3,8 +3,10 @@ from pathlib import Path
 import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from commitments import CommitmentStore
+from fork_evaluation import ForkEvaluator, UNIFORM_LADDER
 from protocol import Submission
 from replay_builder import build_replay, stress_replays
 from scoring import blend_ladder_skills, copied_miners, rolling_forecast_skill, valid_ladder, worst_quarter
@@ -13,6 +15,18 @@ from weights import rank_weights
 
 
 class CompetitionTest(unittest.TestCase):
+    def test_fork_result_survives_retry_with_same_pinned_inputs(self):
+        with TemporaryDirectory() as directory:
+            cache_dir = Path(directory)
+            snapshot = {"start_block": 1, "start_hash": "0x" + "a" * 64}
+            replay = {"amountIn": [1]}
+            for expected_calls, price in ((1, Fraction(1)), (0, Fraction(1)), (1, Fraction(99, 100))):
+                evaluator = ForkEvaluator("unused", cache_dir=cache_dir)
+                report = {"metrics_usdt0_raw": {"net_value": 7}}
+                with patch.object(evaluator, "run", return_value=report) as run:
+                    self.assertEqual(evaluator.run_cached(UNIFORM_LADDER, snapshot, replay, price), report)
+                    self.assertEqual(run.call_count, expected_calls)
+
     def test_stress_inputs_use_market_sizes_and_keep_scenario_provenance(self):
         swaps = [{"amount0": "2500000"}, {"amount0": "-3500000"}]
         specs = stress_replays(swaps, "0x" + "ab" * 32, 1_000_000)

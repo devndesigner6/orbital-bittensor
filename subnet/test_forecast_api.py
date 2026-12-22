@@ -25,6 +25,7 @@ class ForecastApiTest(unittest.TestCase):
             forecast = client.get("/v1/forecast")
             self.assertEqual(forecast.status_code, 503)
             self.assertNotIn("PAYMENT-REQUIRED", forecast.headers)
+            self.assertEqual(client.get("/v1/forecast/status").json()["status"], "payments_unavailable")
             self.assertEqual(list(Path(directory).iterdir()), [])
 
             store = MarketEpochStore(path)
@@ -45,6 +46,8 @@ class ForecastApiTest(unittest.TestCase):
                 ladder = client.get("/v1/ladder")
                 self.assertEqual(ladder.status_code, 200)
                 self.assertEqual(ladder.json()["weight_block_hash"], weight_hash)
+                self.assertEqual(ladder.json()["rankings"][0]["miner_hotkey"], "hotkey")
+                self.assertEqual(ladder.json()["rankings"][0]["ladder_skill"], 1)
                 self.assertNotIn("scores", ladder.json())
             finally:
                 store.close()
@@ -63,6 +66,7 @@ class ForecastApiTest(unittest.TestCase):
                 patch("forecast_api.current_forecast", return_value={"resolves_at": 1000}),
                 patch("bittensor_payments.rpc", return_value="0x3b1"),
             ):
+                self.assertEqual(client.get("/v1/forecast/status").json()["status"], "ready")
                 response = client.get("/v1/forecast?demo=1")
             self.assertEqual(response.status_code, 402)
             offer = json.loads(base64.b64decode(response.headers["PAYMENT-REQUIRED"]))

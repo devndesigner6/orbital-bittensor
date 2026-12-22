@@ -1,10 +1,12 @@
 """Run candidate and baseline ladders against identical finalized market input."""
 
 from fractions import Fraction
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
+import signal
 import socket
 import subprocess
 import tempfile
@@ -78,9 +80,42 @@ def _score(url, hook, seed_block, trades, price):
 
 
 class ForkEvaluator:
-    def __init__(self, fork_rpc, capital_per_asset=1_000_000):
+    def __init__(self, fork_rpc, capital_per_asset=1_000_000, cache_dir=None):
         self.fork_rpc = fork_rpc
         self.capital = capital_per_asset
+        self.cache_dir = cache_dir
+        self.revision = None
+        if cache_dir is not None:
+            paths = ["src", "script", "subnet", "foundry.toml", "foundry.lock", "remappings.txt", "lib"]
+            revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, check=True).stdout
+            changes = subprocess.run(
+                ["git", "diff", "--ignore-submodules=dirty", "HEAD", "--", *paths],
+                cwd=ROOT, capture_output=True, check=True,
+            ).stdout
+            self.revision = sha256(revision + changes).hexdigest()
+            cache_dir.mkdir(parents=True, exist_ok=True)
+
+    def run_cached(self, allocation, snapshot, replay, price):
+        if self.cache_dir is None:
+            return self.run(allocation, snapshot, replay, price)
+        inputs = (self.revision, self.capital, allocation, snapshot["start_block"], snapshot["start_hash"],
+                  replay, str(price))
+        digest = sha256(json.dumps(inputs, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        path = self.cache_dir / f"{digest}.json"
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            pass
+        report = self.run(allocation, snapshot, replay, price)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.cache_dir, delete=False) as stream:
+            temp_path = Path(stream.name)
+            try:
+                json.dump(report, stream, separators=(",", ":"))
+                stream.close()
+                temp_path.replace(path)
+            finally:
+                temp_path.unlink(missing_ok=True)
+        return report
 
     def run(self, allocation, snapshot, replay, final_price):
         if (len(allocation) != BAND_COUNT or sum(allocation) != PPM
@@ -129,16 +164,25 @@ class ForkEvaluator:
                            ORBITAL_REPLAY_PATH=str(replay_file), ORBITAL_REPLAY_OUTPUT=str(directory),
                            ORBITAL_STRESS_REPLAY="true" if replay.get("kind") == "seeded_stress" else "false",
                            ORBITAL_LADDER_PPM=",".join(map(str, allocation)))
-                try:
-                    result = subprocess.run(["bash", "script/realworld/run.sh"], env=env, cwd=ROOT,
-                                            capture_output=True, text=True, timeout=900)
-                except subprocess.TimeoutExpired:
-                    raise RuntimeError("fork replay exceeded its 15 minute deadline") from None
-                if result.returncode != 0:
-                    stage = next((line for line in reversed(result.stdout.splitlines()) if line.startswith("== ")), "")
-                    diagnostics = re.sub(r"(?i)(?:0x)?[0-9a-f]{64}", "<redacted>", result.stderr)
+                with subprocess.Popen(
+                    ["bash", "script/realworld/run.sh"], env=env, cwd=ROOT,
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=os.name == "posix",
+                ) as runner:
+                    try:
+                        output, errors = runner.communicate(timeout=900)
+                    except subprocess.TimeoutExpired:
+                        if os.name == "posix":
+                            os.killpg(runner.pid, signal.SIGKILL)
+                        else:
+                            runner.kill()
+                        output, _ = runner.communicate()
+                        stage = next((line for line in reversed(output.splitlines()) if line.startswith("== ")), "")
+                        raise RuntimeError(f"fork replay exceeded its 15 minute deadline {stage}".rstrip()) from None
+                if runner.returncode != 0:
+                    stage = next((line for line in reversed(output.splitlines()) if line.startswith("== ")), "")
+                    diagnostics = re.sub(r"(?i)(?:0x)?[0-9a-f]{64}", "<redacted>", errors)
                     diagnostics = diagnostics.replace(self.fork_rpc, "<fork RPC>")
-                    raise RuntimeError(f"real market fork replay exited {result.returncode} {stage}: {diagnostics[-750:].strip()}")
+                    raise RuntimeError(f"real market fork replay exited {runner.returncode} {stage}: {diagnostics[-750:].strip()}")
                 with (directory / "replay-plan.json").open(encoding="utf-8") as stream:
                     plan = json.load(stream)
                 with (directory / "results.json").open(encoding="utf-8") as stream:
@@ -175,12 +219,12 @@ class ForkEvaluator:
         baselines = {}
         scores = {allocation: {} for allocation in allocations}
         for label, origin, replay, price in sources:
-            baseline = self.run(UNIFORM_LADDER, origin, replay, price)
+            baseline = self.run_cached(UNIFORM_LADDER, origin, replay, price)
             reference = baseline["metrics_usdt0_raw"]["net_value"]
             normalization = max(abs(reference), sum(replay["amountIn"]) // 10_000, 1)
             baselines[label] = baseline
             for allocation in allocations:
-                report = baseline if allocation == UNIFORM_LADDER else self.run(allocation, origin, replay, price)
+                report = baseline if allocation == UNIFORM_LADDER else self.run_cached(allocation, origin, replay, price)
                 edge = Fraction(report["metrics_usdt0_raw"]["net_value"] - reference, normalization)
                 scores[allocation][label] = edge, report
         result = {}
