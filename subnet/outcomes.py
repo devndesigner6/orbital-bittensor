@@ -155,8 +155,10 @@ def market_at(url, timestamp):
     return low, lower["hash"], int(lower["timestamp"], 16)
 
 
-def forecast_window(url, start, start_hash):
+def forecast_window(url, start, start_hash, initial_price):
     """Resolve the exact seven-day window once its closing block is finalized."""
+    if type(initial_price) is not int or initial_price <= 0:
+        raise ValueError("invalid starting swap price")
     origin = rpc(url, "eth_getBlockByNumber", [hex(start), False])
     if origin["hash"].lower() != start_hash.lower():
         raise ValueError("forecast start block hash changed")
@@ -197,7 +199,6 @@ def forecast_window(url, start, start_hash):
         cursor = upper + 1
     if len({(swap["transaction_hash"], swap["log_index"]) for swap in swaps}) != len(swaps):
         raise ValueError("duplicate forecast market log")
-    initial_price = int(rpc(url, "eth_call", [{"to": USDC_USDT0_POOL, "data": "0x3850c7bd"}, hex(start)])[2:66], 16)
     return {"end_block": low, "end_hash": end["hash"], "target_timestamp": target,
             "observations": len(swaps), "prices": [initial_price, *(int(s["sqrt_price_x96"]) for s in swaps)]}
 

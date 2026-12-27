@@ -4,8 +4,6 @@ import asyncio
 from fractions import Fraction
 import json
 
-import bittensor as bt
-
 from market import ARBITRUM_ONE, USDC_USDT0_POOL, collect_history
 from outcomes import collect_pinned, forecast_window
 from protocol import Forecast, Submission
@@ -31,11 +29,13 @@ async def resolve_forecasts(commits, markets, market_rpc, market_timestamp):
     for epoch in markets.pending_forecasts(market_timestamp):
         snapshot = markets.get(epoch)
         start = snapshot["start_block"]
-        window = await asyncio.to_thread(forecast_window, market_rpc, start, snapshot["start_hash"])
-        if window is None:
-            continue
         history = await asyncio.to_thread(collect_history, market_rpc, start)
         if not history:
+            continue
+        # The v3 square-root price is unchanged after the last Swap event at or before the start block.
+        initial_price = int(history[-1]["sqrt_price_x96"])
+        window = await asyncio.to_thread(forecast_window, market_rpc, start, snapshot["start_hash"], initial_price)
+        if window is None:
             continue
         baseline = choose_submission(epoch, "BASELINE", history, 6, 6, "USDCUSDT0")
         baseline_ppm = {(f.asset, f.threshold_bps): f.probability_ppm for f in baseline.forecasts}
@@ -158,6 +158,8 @@ async def settle_epoch(client, wallet, netuid, epoch, commits, markets, market_r
         markets.finish(epoch, {**result, "weight_status": "no_positive_verified_rewards"}, None)
         return {**result, "weight_status": "no_positive_verified_rewards"}
     weights = rank_weights(rewards)
+    import bittensor as bt
+
     intent = bt.SetWeights(netuid=netuid, uids=list(weights), weights=list(weights.values()))
     submission_result = await client.execute(intent, wallet)
     if not submission_result.success:

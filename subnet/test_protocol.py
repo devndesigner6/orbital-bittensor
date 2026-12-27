@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 import tempfile
 from fractions import Fraction
 from pathlib import Path
@@ -7,7 +8,7 @@ from commitments import CommitmentStore
 from epochs import EpochSchedule
 from market import decode_swap
 from nonce_store import SQLiteNonceStore
-from outcomes import MarketEpochStore
+from outcomes import FORECAST_SECONDS, MarketEpochStore, forecast_window
 from orbital_market import SWAP_TOPIC, decode_orbital_swap, load_deployment
 from protocol import Forecast, Submission, verify_reveal
 from replay_builder import build_replay
@@ -17,6 +18,21 @@ from weights import eligible_weights
 
 
 class ProtocolTest(unittest.TestCase):
+    def test_forecast_window_uses_starting_swap_and_finalized_boundary(self):
+        origin_hash = "0x" + "a" * 64
+        end_hash = "0x" + "b" * 64
+        start_time = 100
+        initial_price = 1 << 96
+        blocks = {
+            "0x1": {"number": "0x1", "hash": origin_hash, "timestamp": hex(start_time)},
+            "0x2": {"number": "0x2", "hash": end_hash, "timestamp": hex(start_time + FORECAST_SECONDS)},
+            "finalized": {"number": "0x3", "timestamp": hex(start_time + FORECAST_SECONDS + 1)},
+        }
+        with patch("outcomes.rpc", side_effect=lambda _, method, args: blocks[args[0]]
+                   if method == "eth_getBlockByNumber" else [] if method == "eth_getLogs" else self.fail(method)):
+            result = forecast_window("unused", 1, origin_hash, initial_price)
+        self.assertEqual((result["end_block"], result["end_hash"], result["prices"]), (2, end_hash, [initial_price]))
+
     def test_rewards_require_both_verified_edges(self):
         self.assertEqual(combined_reward(Fraction(1, 2), Fraction(0)), Fraction(27, 20))
         self.assertEqual(combined_reward(Fraction(0), Fraction(1, 2)), Fraction(23, 20))

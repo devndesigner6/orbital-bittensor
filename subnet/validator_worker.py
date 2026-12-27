@@ -147,6 +147,8 @@ async def settle_ready(client, wallet, netuid, store, markets, market_rpc, evalu
     if markets.submitted_weights():
         return
     await resolve_forecasts(store, markets, market_rpc, int(time.time()))
+    if evaluator is None:
+        return
     for epoch in markets.pending():
         try:
             result = await settle_epoch(client, wallet, netuid, epoch, store, markets, market_rpc, evaluator)
@@ -167,7 +169,10 @@ async def main():
     nonces = SQLiteNonceStore(state_path)
     markets = MarketEpochStore(state_path)
     market_rpc = os.environ["ORBITAL_MARKET_RPC"]
-    evaluator = ForkEvaluator(os.getenv("ORBITAL_FORK_RPC") or market_rpc, cache_dir=state_path.with_suffix(".replays"))
+    fork_rpc = os.getenv("ORBITAL_FORK_RPC")
+    evaluator = ForkEvaluator(fork_rpc, cache_dir=state_path.with_suffix(".replays")) if fork_rpc else None
+    if evaluator is None:
+        print(json.dumps({"netuid": netuid, "weight_status": "awaiting_archive_rpc"}))
     schedule = EpochSchedule(360, 60, 60)
     configured = os.getenv("ORBITAL_LOCAL_MINERS", "")
     local_hotkey = os.getenv("ORBITAL_LOCAL_MINER_HOTKEY")
