@@ -1,5 +1,5 @@
 import { color, typography } from "@/constants";
-import type { Token } from "@/lib/mock/data";
+import type { Token } from "@/lib/pool-data";
 import { TokenIcon } from "@/components/app/shared/TokenIcon";
 
 interface TokenPillProps {

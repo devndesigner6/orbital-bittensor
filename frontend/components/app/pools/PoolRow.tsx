@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useState } from "react";
 import { CaretRight, Check, Copy } from "@phosphor-icons/react";
 import { color, typography } from "@/constants";
-import { fmtUSD, type Pool } from "@/lib/mock/data";
+import { fmtUSD, type Pool } from "@/lib/pool-data";
 import { ChainBadge } from "@/components/app/shared/ChainBadge";
 import { DEPLOYMENTS, type PoolEntry } from "@/lib/crosschain";
 import { TokenIcon } from "@/components/app/shared/TokenIcon";

@@ -54,7 +54,7 @@ const ROWS: Row[] = [
 
 export function VsTable() {
   return (
-    <section className="mx-6 my-1">
+    <section id="versus" className="scroll-mt-16 mx-6 my-1">
       <SectionLabel border chapter="VIII" section="07" path="ORBITAL / COMPARISON" />
 
       <div className="pt-10 pb-14">

@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useAccount, useConnect, useConnectors, useDisconnect, useChainId, useSwitchChain } from "wagmi";
+import { useAccount, useDisconnect, useChainId, useSwitchChain } from "wagmi";
 import { CHAIN_IDS, PRIMARY_CHAIN_ID } from "@/lib/crosschain";
 import { color, typography } from "@/constants";
-import { List as Menu, X, MagnifyingGlass } from "@phosphor-icons/react";
+import { useWalletConnection } from "@/components/providers/WalletConnectionProvider";
+import { List as Menu, X } from "@phosphor-icons/react";
 
 const LINKS = [
   { href: "/app/subnet",       label: "Subnet"       },
+  { href: "/app/forecast",     label: "Forecasts"    },
   { href: "/app/swap",         label: "Swap"         },
   { href: "/app/pools",        label: "Pools"        },
   { href: "/app/positions",    label: "Positions"    },
@@ -31,21 +33,19 @@ function avatarGradient(addr: string) {
 export function AppNav() {
   const pathname = usePathname();
   const { address, isConnected } = useAccount();
-  const { connect, isPending }   = useConnect();
-  const connectors               = useConnectors();
+  const openWallet               = useWalletConnection();
   const { disconnect }           = useDisconnect();
   const chainId                  = useChainId();
   const { switchChain }          = useSwitchChain();
   const [isMounted, setIsMounted] = useState(false);
   const [menuOpen, setMenuOpen]   = useState(false);
 
-  const [search, setSearch] = useState("");
-
   useEffect(() => { setIsMounted(true); }, []);
   useEffect(() => { setMenuOpen(false); }, [pathname]);
 
+  const readOnlyPage = pathname === "/app/subnet" || pathname === "/app/forecast";
   const showConnectedWallet = isMounted && isConnected && address;
-  const wrongChain = isMounted && isConnected && !(CHAIN_IDS as readonly number[]).includes(chainId);
+  const wrongChain = !readOnlyPage && isMounted && isConnected && !(CHAIN_IDS as readonly number[]).includes(chainId);
 
   return (
     <>
@@ -76,15 +76,16 @@ export function AppNav() {
           />
         </Link>
 
-        <div className="hidden sm:flex items-center gap-6 shrink-0">
+        <div className="hidden lg:flex items-center gap-6 shrink-0">
           {LINKS.map(({ href, label }) => {
             const active =
               pathname === href ||
-              (href !== "/app/swap" && pathname.startsWith(href));
+              (href === "/app/pools" && pathname.startsWith("/app/pool/")) || pathname.startsWith(href + "/");
             return (
               <Link
                 key={href}
                 href={href}
+                aria-current={active ? "page" : undefined}
                 style={{
                   fontFamily: typography.p2.family,
                   fontSize: typography.p2.size,
@@ -102,46 +103,10 @@ export function AppNav() {
         <div className="flex-1" />
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Search */}
-          <label
-            className="hidden md:flex items-center gap-2 px-3 h-9 w-64"
-            style={{ backgroundColor: color.surface1 }}
-          >
-            <MagnifyingGlass size={13} color={color.textMuted} weight="regular" />
-            <input
-              type="text"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Search pools, tokens…"
-              className="flex-1 bg-transparent outline-none min-w-0"
-              style={{
-                fontFamily: typography.p3.family,
-                fontSize: typography.p3.size,
-                letterSpacing: typography.p3.letterSpacing,
-                color: color.textPrimary,
-              }}
-            />
-            <span
-              style={{
-                fontFamily: typography.caption.family,
-                fontSize: "10px",
-                fontWeight: 500,
-                letterSpacing: "0.04em",
-                color: color.textMuted,
-                backgroundColor: color.surface2,
-                padding: "2px 6px",
-                lineHeight: 1.2,
-                borderRadius: 2,
-              }}
-            >
-              ⌘K
-            </span>
-          </label>
-
           {wrongChain && (
             <button
               onClick={() => switchChain({ chainId: PRIMARY_CHAIN_ID })}
-              className="hidden sm:flex items-center h-9 px-3 hover:opacity-90 transition-opacity"
+              className="hidden lg:flex items-center h-9 px-3 hover:opacity-90 transition-opacity"
               style={{
                 color: color.error,
                 backgroundColor: `${color.error}1f`,
@@ -155,9 +120,10 @@ export function AppNav() {
               Wrong network, switch
             </button>
           )}
-          {showConnectedWallet ? (
+          {!readOnlyPage && (showConnectedWallet ? (
             <button
               onClick={() => disconnect()}
+              aria-label="Disconnect wallet"
               className="flex items-center gap-2 h-9 px-3 hover:bg-(--color-surface-3) transition-colors"
               style={{
                 color: color.textPrimary,
@@ -177,32 +143,27 @@ export function AppNav() {
             </button>
           ) : (
             <button
-              onClick={() => {
-                const connector =
-                  connectors.find(c => c.type === "injected") ?? connectors[0];
-                if (connector) connect({ connector });
-              }}
-              disabled={isPending}
+              onClick={openWallet}
               className="flex items-center h-9 px-4"
               style={{
                 backgroundColor: color.textPrimary,
                 color: color.bg,
-                opacity: isPending ? 0.6 : 1,
                 fontFamily: typography.p2.family,
                 fontSize: typography.p2.size,
                 letterSpacing: "-0.01em",
-                cursor: isPending ? "not-allowed" : "pointer",
+                cursor: "pointer",
                 whiteSpace: "nowrap",
               }}
             >
-              {isPending ? "Connecting…" : "Connect"}
+              Connect wallet
             </button>
-          )}
+          ))}
 
           <button
-            className="sm:hidden flex items-center justify-center w-9 h-9"
+            className="lg:hidden flex items-center justify-center w-9 h-9"
             onClick={() => setMenuOpen(v => !v)}
             aria-label="Toggle menu"
+            aria-expanded={menuOpen}
           >
             {menuOpen
               ? <X size={16} color={color.textPrimary} weight="regular" />
@@ -213,7 +174,7 @@ export function AppNav() {
 
       {menuOpen && (
         <div
-          className="sm:hidden fixed top-14 left-0 right-0 z-50 px-4 md:px-12 py-4"
+          className="lg:hidden fixed top-14 left-0 right-0 z-50 px-4 md:px-12 py-4"
           style={{ backgroundColor: color.bg }}
         >
           {wrongChain && (
@@ -233,11 +194,12 @@ export function AppNav() {
           {LINKS.map(({ href, label }) => {
             const active =
               pathname === href ||
-              (href !== "/app/swap" && pathname.startsWith(href));
+              (href === "/app/pools" && pathname.startsWith("/app/pool/")) || pathname.startsWith(href + "/");
             return (
               <Link
                 key={href}
                 href={href}
+                aria-current={active ? "page" : undefined}
                 className="flex items-center py-3"
                 style={{
                   fontFamily: typography.p2.family,

@@ -2,7 +2,7 @@
 
 import { color } from "@/constants";
 import { ModalShell, M } from "./_ModalShell";
-import { fmtUSD } from "@/lib/mock/data";
+import { fmtUSD } from "@/lib/pool-data";
 import type { TokenAmount } from "./IncreaseLiquidityModal";
 
 export function DecreaseLiquidityModal({ tokenId, hash, amounts, rWadRemoved, rWadRemaining, onClose }: {

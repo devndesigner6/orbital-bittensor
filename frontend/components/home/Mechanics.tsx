@@ -94,7 +94,7 @@ function MechanicsCard({ card }: { card: typeof CARDS[number] }) {
 
 export function Mechanics() {
   return (
-    <section className="mx-6 my-1">
+    <section id="mechanics" className="scroll-mt-16 mx-6 my-1">
       <SectionLabel border chapter="V" section="04" path="ORBITAL / MECHANICS" />
 
       <div className="pb-12 pt-20">

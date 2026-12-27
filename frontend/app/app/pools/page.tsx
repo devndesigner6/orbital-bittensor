@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { color, typography } from "@/constants";
 import { PoolListHeader, PoolRow, PoolRowPlaceholder } from "@/components/app/pools/PoolRow";
 import { usePool } from "@/lib/hooks/usePool";
@@ -21,6 +22,13 @@ function PoolListItem({ entry }: { entry: PoolEntry }) {
 }
 
 export default function PoolsPage() {
+  const [search, setSearch] = useState("");
+  const terms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const pools = ALL_POOLS.filter((pool) => {
+    const match = [pool.name, pool.short, pool.address, ...pool.assets.map((asset) => asset.symbol)].join(" ").toLowerCase();
+    return terms.every((term) => match.includes(term));
+  });
+
   return (
     <section className="flex-1 flex flex-col py-8 sm:py-10">
       {/* ── Hero ─────────────────────────────────────────────────── */}
@@ -45,18 +53,28 @@ export default function PoolsPage() {
             lineHeight: typography.p2.lineHeight,
           }}
         >
-          Multi-asset liquidity pools with capital-efficient ticks, keeping stablecoins at parity.
+          Browse deployed testnet pools, read live reserves, and manage liquidity.
         </p>
       </header>
+
+      <label className="mb-6 grid w-full gap-2 text-sm sm:max-w-sm" style={{ color: color.textMuted }}>
+        Search pools
+        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
+          placeholder="Network, token, or pool address" className="border px-3 py-2"
+          style={{ background: color.surface1, borderColor: color.border, color: color.textPrimary }} />
+      </label>
 
       {/* ── List ─────────────────────────────────────────────────── */}
       <div className="flex flex-col">
         <PoolListHeader />
         <div className="flex flex-col gap-px">
           {/* Address alone is not unique across chains; key on both. */}
-          {ALL_POOLS.map((p) => (
+          {pools.map((p) => (
             <PoolListItem key={`${p.chainId}:${p.address}`} entry={p} />
           ))}
+          {!pools.length && <p role="status" className="border px-6 py-5 text-sm" style={{ borderColor: color.border, color: color.textMuted }}>
+            No deployed pools match your search.
+          </p>}
         </div>
       </div>
     </section>

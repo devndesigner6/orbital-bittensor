@@ -44,7 +44,7 @@ const PILLARS: Pillar[] = [
 
 export function Pillars() {
   return (
-    <section className="mx-6">
+    <section id="principles" className="scroll-mt-16 mx-6">
       <SectionLabel border chapter="IV" section="03" path="ORBITAL / PRINCIPLES" />
 
       <div className="grid grid-cols-12 gap-5 pt-20 pb-12">

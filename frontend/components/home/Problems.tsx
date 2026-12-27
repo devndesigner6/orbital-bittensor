@@ -174,7 +174,7 @@ function ProblemCard({ p }: { p: Problem }) {
 
 export function Problems() {
   return (
-    <section className="mx-6 my-1">
+    <section id="problem" className="scroll-mt-16 mx-6 my-1">
       <SectionLabel border chapter="II" section="01" path="ORBITAL / PROBLEM" />
 
       <div className="pb-12 pt-20">

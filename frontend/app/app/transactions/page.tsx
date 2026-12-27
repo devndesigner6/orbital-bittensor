@@ -150,7 +150,7 @@ export default function TransactionsPage() {
           )}
           {!isLoading && !isLoadingMore && !hasMore && txs.length > 0 && (
             <span style={{ fontFamily: typography.p3.family, fontSize: typography.p3.size, color: color.textMuted }}>
-              All transactions loaded
+              End of available history
             </span>
           )}
         </div>

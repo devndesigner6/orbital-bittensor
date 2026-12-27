@@ -109,6 +109,7 @@ let snapshot: {
   backCursor: Record<string, bigint | null>;
   headBlock: Record<string, bigint>;
   open: ReadonlySet<string>;
+  error: string | null;
 } | null = null;
 
 type Client = NonNullable<ReturnType<typeof getPublicClient>>;
@@ -340,13 +341,21 @@ async function scanAllBack(
         if (page.records.length > 0) onRows?.(page.records);
         return { key: src.key, ...page };
       } catch {
-        return { key: src.key, records: [] as TxRecord[], nextCursor: null };
+        return { key: src.key, records: [] as TxRecord[], nextCursor: null, failed: src.pool.name };
       }
     })
   );
   const cursors: Record<string, bigint | null> = {};
   results.forEach((r) => { cursors[r.key] = r.nextCursor; });
-  return { records: results.flatMap((r) => r.records).sort(byNewest), cursors };
+  return {
+    records: results.flatMap((r) => r.records).sort(byNewest),
+    cursors,
+    failed: results.flatMap((result) => result.failed ? [result.failed] : []),
+  };
+}
+
+function historyNotice(chains: string[]) {
+  return chains.length ? `Some transaction history is unavailable on ${[...new Set(chains)].join(", ")}.` : null;
 }
 
 /// Latest block per pool; a pool whose RPC is unreachable maps to null.
@@ -389,7 +398,7 @@ export function useTransactions() {
   /// Nothing is scanned before the first load, so every pool starts open.
   const [open, setOpen] = useState<ReadonlySet<string>>(() => snapshot?.open ?? new Set(sources.map((s) => s.key)));
   const hasMore = open.size > 0;
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(snapshot?.error ?? null);
 
   /// Per-POOL cursors: pools sit at different heights with different deploy
   /// blocks, so "how far back have we scanned" only means something per pool.
@@ -423,7 +432,9 @@ export function useTransactions() {
     for (const s of sources) starts[s.key] = servedBySubgraph.has(s.key) ? null : heads[s.key];
     const rpc = await scanAllBack(sources, starts, PAGE_SIZE, onRows);
 
-    return { records: mergeRows(subgraphRows, rpc.records), cursors: rpc.cursors, heads };
+    const unreachable = sources.filter((s) => !servedBySubgraph.has(s.key) && heads[s.key] === null);
+    return { records: mergeRows(subgraphRows, rpc.records), cursors: rpc.cursors, heads,
+      error: historyNotice([...rpc.failed, ...unreachable.map((s) => s.pool.name)]) };
   }, [sources]);
 
   // Initial load + tail-only poll (only fetches blocks newer than headBlock).
@@ -439,7 +450,7 @@ export function useTransactions() {
       try {
         // Merge, never replace: rows already painted by `onRows` are deduped by
         // `rowKey`, so the final result is the same set either way.
-        const { records, cursors, heads } = await loadFirstPage((rows) => {
+        const { records, cursors, heads, error } = await loadFirstPage((rows) => {
           if (cancelled) return;
           setTxs((prev) => mergeRows(prev, rows));
           setIsLoading(false);
@@ -449,6 +460,7 @@ export function useTransactions() {
         backCursor.current = cursors;
         for (const [k, h] of Object.entries(heads)) if (h !== null) headBlock.current[k] = h;
         setOpen(openPools(cursors));
+        setError(error);
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Failed to load");
       } finally {
@@ -492,18 +504,19 @@ export function useTransactions() {
 
   // Keep the session snapshot current so revisiting the route is instant.
   useEffect(() => {
-    if (txs.length) snapshot = { records: txs, backCursor: backCursor.current, headBlock: headBlock.current, open };
-  }, [txs, open]);
+    if (txs.length) snapshot = { records: txs, backCursor: backCursor.current, headBlock: headBlock.current, open, error };
+  }, [txs, open, error]);
 
   const loadMore = useCallback(async () => {
     if (isLoadingMore || !hasMore) return;
     if (!Object.values(backCursor.current).some((v) => v !== null)) return;
     setIsLoadingMore(true);
     try {
-      const { records, cursors } = await scanAllBack(sources, backCursor.current, PAGE_SIZE);
+      const { records, cursors, failed } = await scanAllBack(sources, backCursor.current, PAGE_SIZE);
       setTxs((prev) => mergeRows(prev, records));
       backCursor.current = cursors;
       setOpen(openPools(cursors));
+      if (failed.length) setError(historyNotice(failed));
     } catch {
       // a failed page leaves the feed as it was; the button stays available
     } finally {
@@ -514,11 +527,12 @@ export function useTransactions() {
   const refetch = useCallback(async () => {
     if (sources.length === 0) return;
     try {
-      const { records, cursors, heads } = await loadFirstPage();
+      const { records, cursors, heads, error } = await loadFirstPage();
       setTxs(records);
       backCursor.current = cursors;
       for (const [k, h] of Object.entries(heads)) if (h !== null) headBlock.current[k] = h;
       setOpen(openPools(cursors));
+      setError(error);
     } catch {
       // keep the current feed on a failed refresh
     }

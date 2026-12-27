@@ -3,14 +3,14 @@ import { Emphasized } from "./Emphasized";
 import { SectionLabel } from "./SectionLabel";
 
 const INDEX = [
-  ["01", "Problem"],
-  ["02", "Solution"],
-  ["03", "Principles"],
-  ["04", "Mechanics"],
-  ["05", "Architecture"],
-  ["06", "Versus"],
-  ["07", "Deployed"],
-  ["08", "References"],
+  ["01", "Problem", "problem"],
+  ["02", "Solution", "solution"],
+  ["03", "Principles", "principles"],
+  ["04", "Mechanics", "mechanics"],
+  ["05", "Architecture", "architecture"],
+  ["06", "Versus", "versus"],
+  ["07", "Deployed", "deployed"],
+  ["08", "References", "references"],
 ] as const;
 
 export function Masthead() {
@@ -145,7 +145,7 @@ export function Masthead() {
               / INDEX
             </div>
             <ul className="col-span-12 md:col-span-10 grid grid-cols-2 md:grid-cols-3 gap-5 md:gap-x-10">
-              {INDEX.map(([n, label]) => (
+              {INDEX.map(([n, label, target]) => (
                 <li
                   key={n}
                   className="grid grid-cols-[24px_1fr] items-baseline gap-5 py-2 border-b border-dashed"
@@ -162,7 +162,7 @@ export function Masthead() {
                   >
                     {n}
                   </span>
-                  <span
+                  <a href={`#${target}`} className="hover:underline focus-visible:underline"
                     style={{
                       fontFamily: typography.p1.family,
                       fontSize: "17px",
@@ -171,7 +171,7 @@ export function Masthead() {
                     }}
                   >
                     {label}
-                  </span>
+                  </a>
                 </li>
               ))}
             </ul>

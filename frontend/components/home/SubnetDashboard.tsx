@@ -1,7 +1,7 @@
 import { createPublicClient, http, parseAbi } from "viem";
 import { color, typography } from "@/constants";
 import { bandLabel, NUM_BANDS } from "@/lib/bands";
-import { ForecastCheckout } from "./ForecastCheckout";
+import Link from "next/link";
 
 type Status = {
   block: number;
@@ -37,18 +37,16 @@ const precompile = "0x0000000000000000000000000000000000000802";
 async function loadStatus(): Promise<Status | null> {
   try {
     if (await client.getChainId() !== 945) return null;
-    const count = await client.readContract({ address: precompile, abi: metagraph, functionName: "getUidCount", args: [744] });
+    const block = await client.getBlockNumber();
+    const count = await client.readContract({ address: precompile, abi: metagraph, functionName: "getUidCount", args: [744], blockNumber: block });
     if (count < 1 || count > 256) return null;
-    const [block, neurons] = await Promise.all([
-      client.getBlockNumber(),
-      Promise.all(Array.from({ length: count }, async (_, uid) => {
+    const neurons = await Promise.all(Array.from({ length: count }, async (_, uid) => {
         const [hotkey, validator] = await Promise.all([
-          client.readContract({ address: precompile, abi: metagraph, functionName: "getHotkey", args: [744, uid] }),
-          client.readContract({ address: precompile, abi: metagraph, functionName: "getValidatorStatus", args: [744, uid] }),
+          client.readContract({ address: precompile, abi: metagraph, functionName: "getHotkey", args: [744, uid], blockNumber: block }),
+          client.readContract({ address: precompile, abi: metagraph, functionName: "getValidatorStatus", args: [744, uid], blockNumber: block }),
         ]);
         return { uid, hotkey, validator };
-      })),
-    ]);
+    }));
     return { block: Number(block), neurons };
   } catch {
     return null;
@@ -112,6 +110,10 @@ export async function SubnetDashboard() {
   const maxAllocation = ladder ? Math.max(...ladder.band_ppm, 1) : 1;
   const miners = status?.neurons.filter((n) => !n.validator) ?? [];
   const validators = status?.neurons.filter((n) => n.validator) ?? [];
+  // Matches the worker's 360-block schedule with 60 blocks each for commits and reveals.
+  const epoch = status && Math.floor(status.block / 360);
+  const offset = status && status.block % 360;
+  const phase = offset === null ? null : offset < 60 ? "Commit" : offset < 300 ? "Observe" : "Reveal";
   const ladderMessage = ladderResult.state === "pending"
     ? "The first ladder will appear here after its weights are confirmed on Bittensor Testnet."
     : "Ladder data is temporarily unavailable.";
@@ -125,12 +127,12 @@ export async function SubnetDashboard() {
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
         <a href="#ladder" className="border px-4 py-2 text-sm" style={{ background: color.textPrimary, color: color.bg }}>View the allocation</a>
-        <a href="#forecast" className="border px-4 py-2 text-sm" style={{ borderColor: color.border, color: color.textPrimary }}>Forecast API</a>
+        <Link href="/app/forecast" className="border px-4 py-2 text-sm" style={{ borderColor: color.border, color: color.textPrimary }}>Depeg forecasts</Link>
         <a href="#participate" className="border px-4 py-2 text-sm" style={{ borderColor: color.border, color: color.textPrimary }}>Run a miner</a>
       </div>
       <div className="mt-12 grid gap-px border sm:grid-cols-2 md:grid-cols-4" style={{ borderColor: color.border, background: color.border }}>
         {[
-          ["SUBNET", "744"],
+          ["COMPETITION EPOCH", epoch === null ? "Unavailable" : `${epoch.toLocaleString("en-US")} · ${phase}`],
           ["VALIDATORS", status ? String(validators.length) : "Unavailable"],
           ["REGISTERED MINERS", status ? String(miners.length) : "Unavailable"],
           ["LIVE TESTNET BLOCK", status ? status.block.toLocaleString("en-US") : "Unavailable"],
@@ -211,18 +213,12 @@ export async function SubnetDashboard() {
           </dl>
         </div>
         <div>
-          <h2 className="text-2xl" style={{ color: color.textPrimary }}>Paid forecast API</h2>
+          <h2 className="text-2xl" style={{ color: color.textPrimary }}>Depeg forecasts</h2>
           <p className="mt-3 leading-relaxed" style={{ color: color.textMuted }}>
-            Read the settled 31-band allocation for free at <code style={{ fontFamily: "var(--font-mono)", color: color.textPrimary }}>GET /v1/ladder</code>.
-            Request weighted 7-day USDC/USDT0 depeg probabilities at <code style={{ fontFamily: "var(--font-mono)", color: color.textPrimary }}>GET /v1/forecast</code> using x402 v2 headers (<code style={{ fontFamily: "var(--font-mono)" }}>orbital-tao-transfer</code>, 0.001 test TAO on Bittensor EVM Testnet chain 945).
+            Inspect a resolved seven-day USDC/USDT0 forecast and check whether a new forecast is available to buy with test TAO.
           </p>
-          <p className="mt-4 text-sm" style={{ color: color.textMuted }}>
-            Purchases open once a forecast has resolved scoring history and the payment service is enabled.
-          </p>
-          <ForecastCheckout />
-          <a href="https://arbiscan.io/block/537057760" className="mt-4 block text-sm underline" style={{ color: color.textPrimary }}>
-            First resolved forecast · epoch 24,166
-          </a>
+          <Link href="/app/forecast" className="mt-4 block text-sm underline" style={{ color: color.textPrimary }}>Explore forecasts</Link>
+          <a href="https://arbiscan.io/block/537057760" className="mt-3 block text-sm underline" style={{ color: color.textPrimary }}>First resolved forecast · epoch 24,166</a>
           <a href="https://github.com/devndesigner6/orbital-bittensor/blob/main/subnet/PLAN.md" className="mt-4 inline-block text-sm underline" style={{ color: color.textPrimary }}>
             View payment &amp; verification runbook
           </a>

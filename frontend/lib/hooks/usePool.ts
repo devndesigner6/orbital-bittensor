@@ -5,7 +5,7 @@ import { type Address } from "viem";
 import { POOL_ABI, TOKEN_META } from "@/lib/contracts";
 import { PRIMARY_CHAIN_ID } from "@/lib/crosschain";
 import { bandDepegPrice } from "@/lib/bands";
-import { type Pool } from "@/lib/mock/data";
+import { type Pool } from "@/lib/pool-data";
 import { usePoolVolume24h } from "@/lib/hooks/usePoolVolume24h";
 
 const WAD = 1e18;

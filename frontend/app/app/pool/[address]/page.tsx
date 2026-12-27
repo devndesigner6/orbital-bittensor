@@ -20,7 +20,7 @@ import { color, typography } from "@/constants";
 import { usePool }   from "@/lib/hooks/usePool";
 import { useTransactions } from "@/lib/hooks/useTransactions";
 import { DepthChart } from "@/components/app/pool/DepthChart";
-import { fmtUSD }   from "@/lib/mock/data";
+import { fmtUSD }   from "@/lib/pool-data";
 import { type Address } from "viem";
 import { chainIdForPool, explorerAddress } from "@/lib/crosschain";
 import { bandLabel } from "@/lib/bands";

@@ -6,7 +6,7 @@ import { ArrowLeft, Check, CaretDown, CaretUp, Info } from "@phosphor-icons/reac
 import { useAccount, useWriteContract, useWaitForTransactionReceipt } from "wagmi";
 import { type Address, type Hash, maxUint256 } from "viem";
 import { color, typography } from "@/constants";
-import { fmtUSD } from "@/lib/mock/data";
+import { fmtUSD } from "@/lib/pool-data";
 import { usePool } from "@/lib/hooks/usePool";
 import { useDepositQuote } from "@/lib/hooks/useDepositQuote";
 import { useTokenBalances, useTokenAllowances } from "@/lib/hooks/useTokenBalances";

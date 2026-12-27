@@ -150,7 +150,7 @@ function AnswerCard({ a }: { a: Answer }) {
 
 export function Solution() {
   return (
-    <section className="mx-6 my-1">
+    <section id="solution" className="scroll-mt-16 mx-6 my-1">
       <SectionLabel border chapter="III" section="02" path="ORBITAL / SOLUTION" />
 
       <div className="pb-12 pt-20">

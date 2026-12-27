@@ -34,7 +34,7 @@ const REFS = [
 
 export function References() {
   return (
-    <section className="mx-6 my-1">
+    <section id="references" className="scroll-mt-16 mx-6 my-1">
       <SectionLabel border chapter="X" section="09" path="ORBITAL / REFERENCES" />
 
       <div className="pt-10 pb-14">

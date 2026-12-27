@@ -2,7 +2,7 @@
 
 import { color } from "@/constants";
 import { ModalShell, StatRow, M } from "./_ModalShell";
-import { fmtUSD } from "@/lib/mock/data";
+import { fmtUSD } from "@/lib/pool-data";
 
 export type TokenAmount = { symbol: string; color: string; amount: number };
 

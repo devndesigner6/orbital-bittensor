@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createWalletClient, custom, defineChain, isAddress, type Address, type EIP1193Provider, type Hex } from "viem";
 import { color } from "@/constants";
 
@@ -28,8 +28,25 @@ type Forecast = { resolves_at: number; miner_count: number; thresholds: { thresh
 export function ForecastCheckout() {
   const [quote, setQuote] = useState<Quote>();
   const [forecast, setForecast] = useState<Forecast>();
+  const [transaction, setTransaction] = useState<Hex>();
   const [message, setMessage] = useState("");
+  const [availability, setAvailability] = useState("");
+  const [hasProof, setHasProof] = useState(false);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    try {
+      setHasProof(!!sessionStorage.getItem(pendingKey));
+    } catch {
+      setMessage("Enable browser session storage to keep your payment proof.");
+    }
+    fetch(endpoint + "?status=1", { signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((value) => setAvailability(value?.status ?? "data_unavailable"))
+      .catch(() => { if (!controller.signal.aborted) setAvailability("data_unavailable"); });
+    return () => controller.abort();
+  }, []);
 
   async function redeem(proof: string) {
     const response = await fetch(endpoint, { headers: { "PAYMENT-SIGNATURE": proof } });
@@ -38,9 +55,13 @@ export function ForecastCheckout() {
       return;
     }
     if (!response.ok) throw new Error((await response.json()).detail ?? "Could not verify the payment.");
-    if (!response.headers.has("PAYMENT-RESPONSE")) throw new Error("The payment receipt is temporarily unavailable.");
+    const receipt = response.headers.get("PAYMENT-RESPONSE");
+    if (!receipt) throw new Error("The payment receipt is temporarily unavailable.");
+    const verified = JSON.parse(atob(receipt));
+    if (!verified.success || verified.network !== "eip155:945"
+      || !/^0x[0-9a-f]{64}$/i.test(verified.transaction)) throw new Error("The network receipt could not be verified.");
     const result = await response.json() as Forecast;
-    sessionStorage.removeItem(pendingKey);
+    setTransaction(verified.transaction);
     setForecast(result);
     setMessage("");
   }
@@ -57,10 +78,8 @@ export function ForecastCheckout() {
       const status = await fetch(endpoint + "?status=1");
       if (!status.ok) throw new Error("Forecast service is temporarily unavailable.");
       const availability = (await status.json()).status;
+      setAvailability(availability);
       if (availability !== "ready") {
-        setMessage(availability === "awaiting_scored_forecast"
-          ? "Waiting for a forecast backed by resolved scores."
-          : "Forecast payments are currently unavailable.");
         return;
       }
       const response = await fetch(endpoint);
@@ -119,6 +138,7 @@ export function ForecastCheckout() {
       const proof = btoa(JSON.stringify({ x402Version: 2, resource: current.resource, accepted: offer,
         payload: { transactionHash } }));
       sessionStorage.setItem(pendingKey, proof);
+      setHasProof(true);
       setQuote(undefined);
       await redeem(proof);
     } catch (error) {
@@ -135,12 +155,20 @@ export function ForecastCheckout() {
         {forecast.thresholds.map(({ threshold_bps, probability_ppm }) =>
           <p key={threshold_bps}>{threshold_bps} bps depeg · {(probability_ppm / 10_000).toFixed(2)}%</p>)}
         <p>Resolves {new Date(forecast.resolves_at * 1000).toUTCString()}</p>
+        {transaction && <p className="break-all" style={{ color: color.textMuted }}>Verified Testnet payment <code>{transaction}</code></p>}
       </div> : <>
+        {availability !== "ready" && !quote && <p role="status" className="mb-3 text-sm" style={{ color: color.textMuted }}>
+          {availability === "awaiting_scored_forecast" ? "Waiting for a forecast backed by settled scores."
+            : availability === "payments_unavailable" ? "Test TAO checkout is currently closed."
+            : availability === "data_unavailable" ? "The forecast service is temporarily unavailable."
+            : "Checking forecast availability…"}
+        </p>}
         {quote && <p className="mb-3 break-all text-sm" style={{ color: color.textMuted }}>Receiver {quote.accepts[0].payTo}</p>}
         <button type="button" className="border px-4 py-2 text-sm disabled:opacity-50"
           style={{ borderColor: color.border, color: color.textPrimary }} disabled={busy}
           onClick={() => quote ? void pay(quote) : void check()}>
-          {busy ? "Checking…" : quote ? "Pay 0.001 test TAO" : "Check forecast or payment"}
+          {busy ? "Checking…" : quote ? "Pay 0.001 test TAO" : hasProof ? "Retrieve paid forecast"
+            : availability === "ready" ? "Get Testnet quote" : "Refresh availability"}
         </button>
       </>}
       {message && <p role="status" className="mt-3 text-sm" style={{ color: color.textMuted }}>{message}</p>}

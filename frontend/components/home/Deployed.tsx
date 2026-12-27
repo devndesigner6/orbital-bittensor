@@ -139,7 +139,7 @@ function Row({ c, index }: { c: Contract; index: string }) {
 
 export function Deployed() {
   return (
-    <section className="mx-6 my-1">
+    <section id="deployed" className="scroll-mt-16 mx-6 my-1">
       <SectionLabel border chapter="IX" section="08" path="ORBITAL / ON-CHAIN" />
 
       <div className="pt-10 pb-14">

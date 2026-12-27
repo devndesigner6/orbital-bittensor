@@ -51,7 +51,7 @@ function Box({
 
 export function Architecture() {
   return (
-    <section className="mx-6 my-1">
+    <section id="architecture" className="scroll-mt-16 mx-6 my-1">
       <SectionLabel border chapter="VI" section="05" path="ORBITAL / ARCHITECTURE" />
 
       <div className="pb-12 pt-20">

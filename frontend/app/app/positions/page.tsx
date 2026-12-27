@@ -8,7 +8,7 @@ import { usePool } from "@/lib/hooks/usePool";
 import { useHeldPayouts, usePositions, usePositionValue, useTickStatus } from "@/lib/hooks/usePositions";
 import { fetchDepositQuote } from "@/lib/hooks/useDepositQuote";
 import { useTokenBalances, useTokenAllowances } from "@/lib/hooks/useTokenBalances";
-import { fmtUSD } from "@/lib/mock/data";
+import { fmtUSD } from "@/lib/pool-data";
 import { HOOK_LP_ABI, ERC20_ABI, TOKEN_META, lpDeadline } from "@/lib/contracts";
 import { bandLabel } from "@/lib/bands";
 import { explainPoolError } from "@/lib/poolErrors";
