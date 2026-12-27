@@ -220,6 +220,9 @@ export async function SubnetDashboard() {
             Purchases open once a forecast has resolved scoring history and the payment service is enabled.
           </p>
           <ForecastCheckout />
+          <a href="https://arbiscan.io/block/537057760" className="mt-4 block text-sm underline" style={{ color: color.textPrimary }}>
+            First resolved forecast · epoch 24,166
+          </a>
           <a href="https://github.com/devndesigner6/orbital-bittensor/blob/main/subnet/PLAN.md" className="mt-4 inline-block text-sm underline" style={{ color: color.textPrimary }}>
             View payment &amp; verification runbook
           </a>

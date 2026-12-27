@@ -214,11 +214,7 @@ def collect_pinned(url, start_block, start_hash, end_block, end_hash):
         block = rpc(url, "eth_getBlockByNumber", [hex(number), False])
         if not isinstance(block, dict) or block.get("hash", "").lower() != expected.lower():
             raise ValueError("market snapshot hash mismatch")
-    swaps = []
-    cursor = start_block + 1
-    while cursor <= end_block:
-        last = min(end_block, cursor + MAX_BLOCKS - 1)
-        batch = collect(url, ARBITRUM_ONE, USDC_USDT0_POOL, cursor, last)
-        swaps.extend(batch["swaps"])
-        cursor = last + 1
-    return swaps
+    result = collect(url, ARBITRUM_ONE, USDC_USDT0_POOL, start_block + 1, end_block)
+    if result["to_block_hash"].lower() != end_hash.lower():
+        raise ValueError("market snapshot hash mismatch")
+    return result["swaps"]

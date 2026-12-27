@@ -6,7 +6,7 @@ from pathlib import Path
 
 from commitments import CommitmentStore
 from epochs import EpochSchedule
-from market import decode_swap
+from market import collect_history, decode_swap
 from nonce_store import SQLiteNonceStore
 from outcomes import FORECAST_SECONDS, MarketEpochStore, forecast_window
 from orbital_market import SWAP_TOPIC, decode_orbital_swap, load_deployment
@@ -18,6 +18,16 @@ from weights import eligible_weights
 
 
 class ProtocolTest(unittest.TestCase):
+    def test_market_history_pins_a_single_finalized_boundary(self):
+        clocked = {"number": hex(2001), "hash": "0x" + "a" * 64}
+        with patch("market.rpc", side_effect=["0xa4b1", clocked, clocked, [], [], clocked]) as read:
+            self.assertEqual(collect_history("unused", 2001, 2001), [])
+        log_ranges = [call.args[2][0] for call in read.call_args_list if call.args[1] == "eth_getLogs"]
+        self.assertEqual([(r["fromBlock"], r["toBlock"]) for r in log_ranges], [("0x1", hex(2000)), (hex(2001), hex(2001))])
+        with patch("market.rpc", side_effect=["0xa4b1", clocked, clocked, [], [], dict(clocked, hash="changed")]):
+            with self.assertRaisesRegex(ValueError, "market block changed"):
+                collect_history("unused", 2001, 2001)
+
     def test_forecast_window_uses_starting_swap_and_finalized_boundary(self):
         origin_hash = "0x" + "a" * 64
         end_hash = "0x" + "b" * 64

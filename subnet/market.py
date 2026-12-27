@@ -75,7 +75,7 @@ def decode_swap(log):
 
 
 def collect(url, chain_id, pool, start, end):
-    if type(chain_id) is not int or chain_id <= 0 or type(start) is not int or type(end) is not int or start < 0 or end < start or end - start + 1 > MAX_BLOCKS:
+    if type(chain_id) is not int or chain_id <= 0 or type(start) is not int or type(end) is not int or start < 0 or end < start or end - start + 1 > HISTORY_BLOCKS:
         raise ValueError("invalid chain or block range")
     if not isinstance(pool, str) or len(pool) != 42 or not pool.startswith("0x"):
         raise ValueError("invalid pool address")
@@ -88,17 +88,23 @@ def collect(url, chain_id, pool, start, end):
     end_block = rpc(url, "eth_getBlockByNumber", [hex(end), False])
     if not isinstance(end_block, dict) or not end_block.get("hash"):
         raise ValueError("end block is unavailable")
-    logs = rpc(url, "eth_getLogs", [{"address": pool, "topics": [SWAP_TOPIC], "fromBlock": hex(start), "toBlock": hex(end)}])
-    if not isinstance(logs, list):
-        raise ValueError("RPC logs are unavailable")
     swaps = []
-    for event in logs:
-        if event.get("removed") or event.get("address", "").lower() != pool.lower() or not event.get("topics") or event["topics"][0].lower() != SWAP_TOPIC:
-            raise ValueError("unexpected event")
-        swap = decode_swap(event)
-        if not start <= swap["block"] <= end:
-            raise ValueError("event outside requested range")
-        swaps.append(swap)
+    for first in range(start, end + 1, MAX_BLOCKS):
+        last = min(end, first + MAX_BLOCKS - 1)
+        logs = rpc(url, "eth_getLogs", [{"address": pool, "topics": [SWAP_TOPIC], "fromBlock": hex(first), "toBlock": hex(last)}])
+        if not isinstance(logs, list):
+            raise ValueError("RPC logs are unavailable")
+        for event in logs:
+            if event.get("removed") or event.get("address", "").lower() != pool.lower() or not event.get("topics") or event["topics"][0].lower() != SWAP_TOPIC:
+                raise ValueError("unexpected event")
+            swap = decode_swap(event)
+            if not first <= swap["block"] <= last:
+                raise ValueError("event outside requested range")
+            swaps.append(swap)
+    if end - start + 1 > MAX_BLOCKS:
+        current = rpc(url, "eth_getBlockByNumber", [hex(end), False])
+        if not isinstance(current, dict) or current.get("hash") != end_block["hash"]:
+            raise ValueError("market block changed during collection")
     swaps.sort(key=lambda event: (event["block"], event["log_index"]))
     if len({(event["transaction_hash"], event["log_index"]) for event in swaps}) != len(swaps):
         raise ValueError("duplicate swap event")
@@ -110,8 +116,4 @@ def collect_history(url, end, blocks=HISTORY_BLOCKS):
     if type(end) is not int or type(blocks) is not int or end < 0 or not 1 <= blocks <= HISTORY_BLOCKS:
         raise ValueError("invalid history window")
     start = max(0, end - blocks + 1)
-    swaps = []
-    for first in range(start, end + 1, MAX_BLOCKS):
-        last = min(end, first + MAX_BLOCKS - 1)
-        swaps.extend(collect(url, ARBITRUM_ONE, USDC_USDT0_POOL, first, last)["swaps"])
-    return swaps
+    return collect(url, ARBITRUM_ONE, USDC_USDT0_POOL, start, end)["swaps"]
