@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createWalletClient, custom, defineChain, isAddress, type Address, type EIP1193Provider, type Hex } from "viem";
 import { color } from "@/constants";
 
@@ -33,6 +33,8 @@ export function ForecastCheckout() {
   const [availability, setAvailability] = useState("");
   const [hasProof, setHasProof] = useState(false);
   const [busy, setBusy] = useState(false);
+  const pendingProof = useRef<string | null>(null);
+  const sending = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,8 +60,10 @@ export function ForecastCheckout() {
     const receipt = response.headers.get("PAYMENT-RESPONSE");
     if (!receipt) throw new Error("The payment receipt is temporarily unavailable.");
     const verified = JSON.parse(atob(receipt));
+    const submitted = JSON.parse(atob(proof)).payload.transactionHash;
     if (!verified.success || verified.network !== "eip155:945"
-      || !/^0x[0-9a-f]{64}$/i.test(verified.transaction)) throw new Error("The network receipt could not be verified.");
+      || !/^0x[0-9a-f]{64}$/i.test(verified.transaction)
+      || verified.transaction.toLowerCase() !== submitted.toLowerCase()) throw new Error("The network receipt could not be verified.");
     const result = await response.json() as Forecast;
     setTransaction(verified.transaction);
     setForecast(result);
@@ -70,7 +74,7 @@ export function ForecastCheckout() {
     setBusy(true);
     setMessage("");
     try {
-      const proof = sessionStorage.getItem(pendingKey);
+      const proof = pendingProof.current ?? sessionStorage.getItem(pendingKey);
       if (proof) {
         await redeem(proof);
         return;
@@ -103,10 +107,12 @@ export function ForecastCheckout() {
   }
 
   async function pay(current: Quote) {
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     setMessage("");
     try {
-      const existing = sessionStorage.getItem(pendingKey);
+      const existing = pendingProof.current ?? sessionStorage.getItem(pendingKey);
       if (existing) {
         setQuote(undefined);
         await redeem(existing);
@@ -137,13 +143,19 @@ export function ForecastCheckout() {
       });
       const proof = btoa(JSON.stringify({ x402Version: 2, resource: current.resource, accepted: offer,
         payload: { transactionHash } }));
-      sessionStorage.setItem(pendingKey, proof);
+      pendingProof.current = proof;
       setHasProof(true);
       setQuote(undefined);
+      try {
+        sessionStorage.setItem(pendingKey, proof);
+      } catch {
+        setMessage("Keep this tab open to retrieve your paid forecast.");
+      }
       await redeem(proof);
     } catch (error) {
       setMessage(error instanceof Error ? error.message.split("\n")[0] : "Could not complete the payment.");
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   }
