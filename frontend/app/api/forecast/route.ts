@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const endpoint = process.env.ORBITAL_SUBNET_API_URL;
+  const endpoint = process.env.ORBITAL_FORECAST_API_URL ?? process.env.ORBITAL_SUBNET_API_URL;
   const headers = new Headers({ "Cache-Control": "private, no-store" });
   if (!endpoint) return Response.json({ detail: "Forecast payments are unavailable" }, { status: 503, headers });
   const statusOnly = new URL(request.url).searchParams.get("status") === "1";
