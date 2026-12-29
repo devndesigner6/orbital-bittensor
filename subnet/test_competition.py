@@ -6,7 +6,10 @@ import unittest
 from unittest.mock import patch
 
 from commitments import CommitmentStore
+from archive_rpc import paced_archive_rpc
 from fork_evaluation import ForkEvaluator, UNIFORM_LADDER
+from market import rpc
+from outcomes import MarketEpochStore
 from protocol import Submission
 from replay_builder import build_replay, stress_replays
 from scoring import blend_ladder_skills, copied_miners, rolling_forecast_skill, valid_ladder, worst_quarter
@@ -15,6 +18,33 @@ from weights import rank_weights
 
 
 class CompetitionTest(unittest.TestCase):
+    def test_archive_proxy_forwards_reads_but_blocks_broadcasts(self):
+        fees = {"baseFeePerGas": ["0x1"]}
+        params = ["0x1", "0x200", []]
+        with patch("archive_rpc.rpc", return_value=fees) as upstream, paced_archive_rpc("archive-url") as endpoint:
+            self.assertEqual(rpc(endpoint, "eth_feeHistory", params), fees)
+            with self.assertRaisesRegex(RuntimeError, "invalid RPC response"):
+                rpc(endpoint, "eth_sendRawTransaction", ["0x"])
+        upstream.assert_called_once_with("archive-url", "eth_feeHistory", params)
+
+    def test_market_store_recovers_only_older_competitive_windows(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "state.db"
+            commits = CommitmentStore(path)
+            markets = MarketEpochStore(path)
+            try:
+                for epoch, miners in ((1, ("one",)), (2, ("one", "two")), (3, ("one", "two"))):
+                    markets.start(epoch, 100, "0x" + "a" * 64)
+                    for miner in miners:
+                        submission = Submission(epoch, miner, UNIFORM_LADDER, ())
+                        salt = bytes(32)
+                        commits.commit(epoch, miner, submission.commitment(salt), 10, 9, 11)
+                        commits.reveal(submission, salt, 12, 12, 14)
+                self.assertEqual(markets.missed_closures(3), [2])
+            finally:
+                markets.close()
+                commits.close()
+
     def test_fork_result_survives_retry_with_same_pinned_inputs(self):
         with TemporaryDirectory() as directory:
             cache_dir = Path(directory)

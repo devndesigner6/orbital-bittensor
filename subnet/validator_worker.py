@@ -65,9 +65,10 @@ async def query_miner(http, wallet, miner, path, epoch, nonce_store, validator_h
 
 
 async def sync_market_windows(client, schedule, block, markets, market_rpc):
-    """Recover this or the previous epoch using fixed L1 timestamps."""
+    """Use fixed L1 timestamps, including competitive rounds missed during downtime."""
     current = schedule.at(block)["epoch"]
-    for epoch in range(max(0, current - 1), current + 1):
+    recent = range(max(0, current - 1), current + 1)
+    for epoch in (*recent, *markets.missed_closures(max(0, current - 1))):
         bounds = schedule.at(epoch * schedule.blocks_per_epoch)
         if block < bounds["observe_start"]:
             continue

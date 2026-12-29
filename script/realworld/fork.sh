@@ -28,6 +28,16 @@ fi
 
 [[ "$(cast chain-id --rpc-url "$RPC")" == "42161" ]] || { echo "RPC is not an Arbitrum One fork" >&2; exit 1; }
 
+fork_gas_price=
+cast_fee_flags=()
+if [[ $FORK == anvil && $RPC =~ ^http://127\.0\.0\.1:[0-9]+$ && ${ORBITAL_FRESH_FORK:-0} == 1 ]]; then
+  # The pinned local block has a base fee even when the archive serves no fee history.
+  base_fee=$(cast block latest --rpc-url "$RPC" --json | jq -er '(.data // .).baseFeePerGas')
+  [[ $base_fee =~ ^0x[0-9a-fA-F]+$ ]] || { echo "Invalid pinned fork base fee" >&2; exit 1; }
+  fork_gas_price=$((2 * base_fee + 1000000000))
+  cast_fee_flags=(--legacy --gas-price "$fork_gas_price")
+fi
+
 # Live contracts (see ArbitrumOne.sol).
 USDC=0xaf88d065e77c8cC2239327C5EDb3A432268e5831
 USDT0=0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9
@@ -61,8 +71,11 @@ send_as() {
   local from=$1; shift
   impersonate "$from"
   local out status
-  out=$(cast send --from "$from" --unlocked --rpc-url "$RPC" --json "$@")
-  status=$(printf '%s' "$out" | jq -r .status)
+  if ! out=$(cast send --from "$from" --unlocked --rpc-url "$RPC" "${cast_fee_flags[@]}" --json "$@" 2>&1); then
+    printf 'Fork transaction %s failed: %s\n' "$2" "$out" >&2
+    return 1
+  fi
+  status=$(printf '%s' "$out" | jq -r '(.data // .).status')
   if [[ $status != 0x1 ]]; then echo "reverted: $*" >&2; return 1; fi
-  printf '%s' "$out" | jq -r .transactionHash
+  printf '%s' "$out" | jq -er '(.data // .).transactionHash'
 }

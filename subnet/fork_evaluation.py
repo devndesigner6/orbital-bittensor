@@ -14,6 +14,7 @@ import time
 from urllib.error import URLError
 
 from market import ARBITRUM_ONE, USDC, USDT0, collect_history, rpc, verify_real_stable_market
+from archive_rpc import paced_archive_rpc
 from outcomes import finalized_head
 from protocol import BAND_COUNT, PPM
 from replay_builder import build_replay, stress_replays, write_replay
@@ -128,10 +129,10 @@ class ForkEvaluator:
             reserve.bind(("127.0.0.1", 0))
             port = reserve.getsockname()[1]
         url = f"http://127.0.0.1:{port}"
-        args = ["anvil", "--silent", "--host", "127.0.0.1", "--port", str(port),
-                "--compute-units-per-second", "75", "--fork-retry-backoff", "2000",
-                "--fork-url", self.fork_rpc, "--fork-block-number", str(snapshot["start_block"])]
-        with tempfile.TemporaryDirectory(prefix=".evaluation-", dir=REALWORLD) as temp:
+        with paced_archive_rpc(self.fork_rpc) as archive, tempfile.TemporaryDirectory(prefix=".evaluation-", dir=REALWORLD) as temp:
+            args = ["anvil", "--silent", "--host", "127.0.0.1", "--port", str(port),
+                    "--compute-units-per-second", "75", "--fork-retry-backoff", "5000",
+                    "--fork-url", archive, "--fork-block-number", str(snapshot["start_block"])]
             directory = Path(temp)
             with (directory / "anvil.log").open("w", encoding="utf-8") as logs:
                 anvil = subprocess.Popen(args, stdout=logs, stderr=logs)
@@ -159,8 +160,9 @@ class ForkEvaluator:
                 rpc(url, "anvil_mine", ["0x1"])
                 replay_file = directory / "replay.json"
                 write_replay(replay_file, replay)
-                env = dict(os.environ, RPC=url, FORK="anvil",
+                env = dict(os.environ, RPC=url, FORK="anvil", ORBITAL_FRESH_FORK="1",
                            FOUNDRY_BROADCAST=str(directory / "broadcast"),
+                           FOUNDRY_CACHE_PATH=str(directory / "cache"),
                            CAPITAL_PER_ASSET=str(self.capital),
                            ORBITAL_REPLAY_PATH=str(replay_file), ORBITAL_REPLAY_OUTPUT=str(directory),
                            ORBITAL_STRESS_REPLAY="true" if replay.get("kind") == "seeded_stress" else "false",
@@ -170,7 +172,7 @@ class ForkEvaluator:
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=os.name == "posix",
                 ) as runner:
                     try:
-                        output, errors = runner.communicate(timeout=900)
+                        output, errors = runner.communicate(timeout=1500)
                     except subprocess.TimeoutExpired:
                         if os.name == "posix":
                             os.killpg(runner.pid, signal.SIGKILL)
@@ -178,7 +180,7 @@ class ForkEvaluator:
                             runner.kill()
                         output, _ = runner.communicate()
                         stage = next((line for line in reversed(output.splitlines()) if line.startswith("== ")), "")
-                        raise RuntimeError(f"fork replay exceeded its 15 minute deadline {stage}".rstrip()) from None
+                        raise RuntimeError(f"fork replay exceeded its 25 minute deadline {stage}".rstrip()) from None
                 if runner.returncode != 0:
                     stage = next((line for line in reversed(output.splitlines()) if line.startswith("== ")), "")
                     diagnostics = re.sub(r"(?i)(?:0x)?[0-9a-f]{64}", "<redacted>", errors)

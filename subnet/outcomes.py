@@ -64,6 +64,14 @@ class MarketEpochStore:
             "SELECT epoch FROM market_epochs WHERE end_block IS NOT NULL AND result_json IS NULL ORDER BY epoch"
         )]
 
+    def missed_closures(self, before_epoch):
+        return [row[0] for row in self.db.execute(
+            "SELECT m.epoch FROM market_epochs m JOIN reveals r ON r.epoch = m.epoch "
+            "WHERE m.epoch < ? AND m.end_block IS NULL GROUP BY m.epoch "
+            "HAVING COUNT(*) >= 2 ORDER BY m.epoch DESC LIMIT 8",
+            (before_epoch,),
+        )]
+
     def pending_forecasts(self, market_timestamp):
         rows = self.db.execute(
             "SELECT starts.epoch FROM forecast_starts AS starts "

@@ -18,6 +18,14 @@ export ORBITAL_REPLAY_OUTPUT="${ORBITAL_REPLAY_OUTPUT:-script/realworld}"
 export ORBITAL_REPLAY_PLAN_PATH="$ORBITAL_REPLAY_OUTPUT/replay-plan.json"
 export FOUNDRY_BROADCAST="${FOUNDRY_BROADCAST:-broadcast}"
 [[ -d "$ORBITAL_REPLAY_OUTPUT" ]] || { echo "Replay output directory is missing" >&2; exit 1; }
+forge_flags=(--broadcast --slow)
+if [[ ${ORBITAL_FRESH_FORK:-0} == 1 ]]; then
+  [[ $FORK == anvil && $RPC =~ ^http://127\.0\.0\.1:[0-9]+$ && ! -e $FOUNDRY_BROADCAST ]] || {
+    echo "Fresh broadcasts require a new output directory on an isolated fork" >&2
+    exit 1
+  }
+  forge_flags+=(--start-fresh --legacy --with-gas-price "$fork_gas_price")
+fi
 rm -f "$ORBITAL_REPLAY_PLAN_PATH" "$ORBITAL_REPLAY_OUTPUT/results.json" "$ORBITAL_REPLAY_OUTPUT/RESULTS.md"
 
 wallet_key() {
@@ -35,7 +43,7 @@ bash script/realworld/fund.sh "${CAPITAL_PER_ASSET:-1000000}" "$DEPLOYER"
 bash script/realworld/fund.sh 3000000 "$TRADER"
 
 echo "== deploying Orbital over live USDC, USDT0, USDG, DAI =="
-forge script script/DeployReal.s.sol --rpc-url "$RPC" --broadcast --slow --private-key "$DEPLOYER_KEY" \
+forge script script/DeployReal.s.sol --rpc-url "$RPC" "${forge_flags[@]}" --private-key "$DEPLOYER_KEY" \
   | grep -E "holds|capital|OrbitalHook:|TVL|ONCHAIN"
 HOOK=$(jq -r '[.transactions[] | select(.contractName == "OrbitalHook")][0].contractAddress' \
   "$FOUNDRY_BROADCAST/DeployReal.s.sol/42161/run-latest.json")
@@ -49,7 +57,7 @@ if [[ -n "${ORBITAL_REPLAY_PATH:-}" ]]; then
 else
   [[ -f script/realworld/replay.json ]] || { script/realworld/fetch-trades.sh; script/realworld/sample-trades.py; }
 fi
-HOOK=$HOOK forge script script/RealWorldReplay.s.sol --rpc-url "$RPC" --broadcast --slow \
+HOOK=$HOOK forge script script/RealWorldReplay.s.sol --rpc-url "$RPC" "${forge_flags[@]}" \
   --private-key "$TRADER_KEY" | grep -E "trades:|sent to|worst|market price|aligned|price after|ONCHAIN"
 
 echo "== report (from receipts) =="
