@@ -16,10 +16,11 @@ READ_METHODS = {
     "eth_getProof", "eth_getStorageAt", "eth_getTransactionByHash", "eth_getTransactionCount",
     "eth_getTransactionReceipt", "eth_maxPriorityFeePerGas", "net_version", "web3_clientVersion",
 }
+PINNED_STATE_METHODS = {"eth_getBalance", "eth_getCode", "eth_getStorageAt", "eth_getTransactionCount"}
 
 
 @contextmanager
-def paced_archive_rpc(upstream):
+def paced_archive_rpc(upstream, *, pinned_block=None, block_hash=None, state_reads=None):
     lock = Lock()
     next_read = 0.0
 
@@ -29,7 +30,13 @@ def paced_archive_rpc(upstream):
         method, params = request.get("method"), request.get("params", [])
         if not isinstance(method, str) or method not in READ_METHODS or not isinstance(params, list):
             return {**result, "error": {"code": -32601, "message": "Archive proxy accepts chain reads only"}}
+        key = None
+        if (state_reads is not None and block_hash and method in PINNED_STATE_METHODS
+                and params and params[-1] == pinned_block):
+            key = (upstream, block_hash, method, json.dumps(params, separators=(",", ":")))
         with lock:
+            if key is not None and key in state_reads:
+                return {**result, "result": state_reads[key]}
             time.sleep(max(0, next_read - time.monotonic()))
             try:
                 result["result"] = rpc(upstream, method, params)
@@ -39,6 +46,8 @@ def paced_archive_rpc(upstream):
                                    "message": "Archive rate limit reached" if throttled else "Archive read unavailable"}
                 next_read = time.monotonic() + (10 if throttled else 0.5)
                 return result
+            if key is not None and result["result"] is not None and len(state_reads) < 8192:
+                state_reads[key] = result["result"]
             next_read = time.monotonic() + 0.5
             return result
 
@@ -61,7 +70,10 @@ def paced_archive_rpc(upstream):
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
 
         def log_message(self, *_args):
             pass

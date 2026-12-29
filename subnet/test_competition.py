@@ -27,6 +27,15 @@ class CompetitionTest(unittest.TestCase):
                 rpc(endpoint, "eth_sendRawTransaction", ["0x"])
         upstream.assert_called_once_with("archive-url", "eth_feeHistory", params)
 
+    def test_archive_reuses_only_the_same_pinned_state(self):
+        cache = {}
+        params = ["0x" + "1" * 40, "0x0", "0x200"]
+        with patch("archive_rpc.rpc", return_value="0x1") as upstream:
+            for block_hash in ("first", "first", "reorg"):
+                with paced_archive_rpc("archive-url", pinned_block="0x200", block_hash=block_hash, state_reads=cache) as endpoint:
+                    self.assertEqual(rpc(endpoint, "eth_getStorageAt", params), "0x1")
+            self.assertEqual(upstream.call_count, 2)
+
     def test_market_store_recovers_only_older_competitive_windows(self):
         with TemporaryDirectory() as directory:
             path = Path(directory) / "state.db"

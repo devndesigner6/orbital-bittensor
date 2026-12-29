@@ -85,6 +85,7 @@ class ForkEvaluator:
         self.fork_rpc = fork_rpc
         self.capital = capital_per_asset
         self.cache_dir = cache_dir
+        self.state_reads = {}
         self.revision = None
         if cache_dir is not None:
             paths = ["src", "script", "subnet", "foundry.toml", "foundry.lock", "remappings.txt", "lib"]
@@ -129,8 +130,10 @@ class ForkEvaluator:
             reserve.bind(("127.0.0.1", 0))
             port = reserve.getsockname()[1]
         url = f"http://127.0.0.1:{port}"
-        with paced_archive_rpc(self.fork_rpc) as archive, tempfile.TemporaryDirectory(prefix=".evaluation-", dir=REALWORLD) as temp:
-            args = ["anvil", "--silent", "--host", "127.0.0.1", "--port", str(port),
+        archive_proxy = paced_archive_rpc(self.fork_rpc, pinned_block=hex(snapshot["start_block"]),
+                                          block_hash=pinned["hash"], state_reads=self.state_reads)
+        with archive_proxy as archive, tempfile.TemporaryDirectory(prefix=".evaluation-", dir=REALWORLD) as temp:
+            args = ["anvil", "--silent", "--host", "127.0.0.1", "--port", str(port), "--accounts", "0",
                     "--compute-units-per-second", "75", "--fork-retry-backoff", "5000",
                     "--fork-url", archive, "--fork-block-number", str(snapshot["start_block"])]
             directory = Path(temp)
@@ -172,7 +175,7 @@ class ForkEvaluator:
                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=os.name == "posix",
                 ) as runner:
                     try:
-                        output, errors = runner.communicate(timeout=1500)
+                        output, errors = runner.communicate(timeout=2100)
                     except subprocess.TimeoutExpired:
                         if os.name == "posix":
                             os.killpg(runner.pid, signal.SIGKILL)
@@ -180,7 +183,7 @@ class ForkEvaluator:
                             runner.kill()
                         output, _ = runner.communicate()
                         stage = next((line for line in reversed(output.splitlines()) if line.startswith("== ")), "")
-                        raise RuntimeError(f"fork replay exceeded its 25 minute deadline {stage}".rstrip()) from None
+                        raise RuntimeError(f"fork replay exceeded its 35 minute deadline {stage}".rstrip()) from None
                 if runner.returncode != 0:
                     stage = next((line for line in reversed(output.splitlines()) if line.startswith("== ")), "")
                     diagnostics = re.sub(r"(?i)(?:0x)?[0-9a-f]{64}", "<redacted>", errors)
