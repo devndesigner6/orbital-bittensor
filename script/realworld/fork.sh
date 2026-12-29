@@ -71,7 +71,7 @@ send_as() {
   local from=$1; shift
   impersonate "$from"
   local out status
-  if ! out=$(cast send --from "$from" --unlocked --rpc-url "$RPC" "${cast_fee_flags[@]}" --json "$@" 2>&1); then
+  if ! out=$(cast send --from "$from" --unlocked --rpc-url "$RPC" "${cast_fee_flags[@]}" --json "$@"); then
     printf 'Fork transaction %s failed: %s\n' "$2" "$out" >&2
     return 1
   fi
